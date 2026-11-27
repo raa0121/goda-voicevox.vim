@@ -194,6 +194,13 @@ g:goda_voicevox#prose_filetypes              *g:goda_voicevox#prose_filetypes*
 		Default: ["text", "help", "gitcommit", "mail", "rst", "org",
 		"asciidoc", "tex", "plaintex"]
 
+g:goda_voicevox#cache_size                        *g:goda_voicevox#cache_size*
+		The size in MiB of the sound kept of the lines read last: a
+		line read again by the same style, after the dictionary, is
+		not made again (|goda_voicevox#say()| of the same text, for
+		one).  The one used least recently goes first.  0 keeps none.
+		Default: 64
+
 g:goda_voicevox#credit_file                      *g:goda_voicevox#credit_file*
 		When it is 1, |:GodaVoicevoxSave| writes the credits of the
 		speakers in a text file too, one on each line: the file of

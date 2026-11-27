@@ -15,6 +15,7 @@ Built on [goda.vim](https://github.com/Shougo/goda.vim), with
 - A dictionary gives the readings of words such as "Vim".
 - The marks of Markdown are not read, and of code only the comments are.
 - A script is read by its speakers: `ずんだもん「こんにちは」`.
+- A line read again is not made again: the sound of the lines read last is kept.
 
 ## Requirements
 

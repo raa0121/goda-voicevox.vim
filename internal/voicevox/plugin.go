@@ -44,6 +44,8 @@ type Plugin struct {
 	engine      synthesizer
 	enginePaths Paths
 
+	cache *wavCache
+
 	mu     sync.Mutex
 	styles map[string][]Style
 	// speeches stop the speeches being read or waiting in the queue.
@@ -65,6 +67,7 @@ func New() *Plugin {
 		cancel:     cancel,
 		styles:     map[string][]Style{},
 		speeches:   map[uint64]context.CancelFunc{},
+		cache:      newWAVCache(),
 	}
 }
 
@@ -370,6 +373,7 @@ type request struct {
 // edit of it is used at once.
 func (p *Plugin) prepare(c Config, sp Speech) (request, error) {
 	id := sp.Style
+	p.cache.setLimit(c.CacheSize << 20)
 	dict, err := LoadDictionary(c.Dictionary)
 	if err != nil {
 		return request{}, fmt.Errorf("goda-voicevox: %w", err)
@@ -424,7 +428,7 @@ func (p *Plugin) start(ctx context.Context, h sdk.Host, paths Paths, job func(co
 		}
 		e, err := p.engineFor(paths)
 		if err == nil {
-			err = job(ctx, e)
+			err = job(ctx, cachedSynthesizer{synthesizer: e, cache: p.cache})
 		}
 		if err != nil && !errors.Is(err, context.Canceled) {
 			p.message(h, "error", err.Error())

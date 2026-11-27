@@ -28,6 +28,9 @@ type Config struct {
 	Dictionary []string `json:"dictionary"`
 	// CreditFile makes save write the credits in a text file too.
 	CreditFile bool `json:"credit_file"`
+	// CacheSize is the size in MiB of the WAV kept of the texts read last,
+	// to read them again without making them.
+	CacheSize int `json:"cache_size"`
 }
 
 // Paths are the files VOICEVOX CORE needs.
