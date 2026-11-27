@@ -10,6 +10,7 @@ Functions		|goda-voicevox-functions|
 Variables		|goda-voicevox-variables|
 Dictionary		|goda-voicevox-dictionary|
 Shape			|goda-voicevox-shape|
+Script			|goda-voicevox-script|
 Highlights		|goda-voicevox-highlights|
 Terms			|goda-voicevox-terms|
 
@@ -28,7 +29,8 @@ line starts before it is made whole.  A new reading stops the one before it.
 The line being heard is highlighted, see |goda-voicevox-highlights|.  The
 readings of words such as "Vim" can be given in a dictionary, see
 |goda-voicevox-dictionary|.  The marks of Markdown are not read, and of code
-only the comments are, see |goda-voicevox-shape|.
+only the comments are, see |goda-voicevox-shape|.  A line such as
+ずんだもん「こんにちは」 is read by its speaker, see |goda-voicevox-script|.
 
 A voice model is loaded when one of its styles is used first.  The errors of
 the background are shown as messages.
@@ -225,6 +227,26 @@ others		The filetypes of |g:goda_voicevox#prose_filetypes|, and no
 A line with no letter or digit left ("-----") is not read.  The text of
 |:GodaVoicevoxSpeak| {text} is read as it is, and so is the Visual selection
 of |<Plug>(goda-voicevox-speak)| but in Markdown.
+
+==============================================================================
+SCRIPT                                                  *goda-voicevox-script*
+
+A line that begins with the name of a speaker and "「" is read by that
+speaker, without the name and the brackets: >
+	ずんだもん「こんにちは、なのだ」
+	四国めたん（あまあま）「やっほー」
+	ずんだもん(ささやき) 「半角の括弧でもいいのだ」
+<
+The name is a label of |goda_voicevox#speakers()|, or the name of a speaker
+alone: then the style "ノーマル", or the first by ID when the speaker has
+none.  A line of another name, or of none, is read as it is by
+|g:goda_voicevox#style_id|.  The other lines are read by it too, so that a
+script can have its narration.
+
+The speaker is found before the words of the dictionary are replaced, and
+after the lines are shaped (|goda-voicevox-shape|): a script can be in a
+list of Markdown, or in comments.  |:GodaVoicevoxSave| writes a script into
+one file.
 
 ==============================================================================
 HIGHLIGHTS                                          *goda-voicevox-highlights*

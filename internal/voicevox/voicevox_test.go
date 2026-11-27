@@ -130,8 +130,9 @@ func TestLoadStyles(t *testing.T) {
 
 func TestTexts(t *testing.T) {
 	dict := newDictionary(map[string]string{"vim": "ヴィム", "消える": ""})
-	got := Texts([]string{"  こんにちは ", "", " \t", "Vimなのだ", " 消える "}, dict)
-	want := []Text{{0, "こんにちは"}, {3, "ヴィムなのだ"}}
+	def := Style{ID: 3}
+	got := Texts([]string{"  こんにちは ", "", " \t", "Vimなのだ", " 消える "}, dict, nil, def)
+	want := []Text{{0, "こんにちは", def}, {3, "ヴィムなのだ", def}}
 	if len(got) != len(want) || got[0] != want[0] || got[1] != want[1] {
 		t.Errorf("texts = %v, want %v", got, want)
 	}
@@ -141,12 +142,14 @@ func TestTexts(t *testing.T) {
 type fakeEngine struct {
 	mu     sync.Mutex
 	texts  []string
+	styles []uint32
 	closed bool
 }
 
 func (e *fakeEngine) synthesize(text string, s Style, _ bool) (io.ReadCloser, error) {
 	e.mu.Lock()
 	e.texts = append(e.texts, text)
+	e.styles = append(e.styles, s.ID)
 	e.mu.Unlock()
 	var b bytes.Buffer
 	audio.WriteWAV(&b, audio.Format{SampleRate: 24000, ChannelCount: 1, BitsPerSample: 16}, []byte(text))
@@ -504,5 +507,21 @@ func TestSpeakShapesMarkdown(t *testing.T) {
 		if got := <-played; got != want {
 			t.Errorf("played %q, want %q", got, want)
 		}
+	}
+}
+
+func TestSpeakScript(t *testing.T) {
+	dir := downloaderDir(t)
+	p, e := newPlugin(t, func(context.Context, audio.Format, io.Reader) error { return nil })
+	h := &fakeHost{reading: make(chan string, 10)}
+	if _, err := p.Handlers()["speak"](context.Background(), h, []any{cfg(dir), speech(3, 1, "四国めたん「やっほー」", "ずんだもん（あまあま）「なのだ」", "地の文")}); err != nil {
+		t.Fatal(err)
+	}
+	for got := ""; got != "1:-1"; got = <-h.reading {
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if fmt.Sprint(e.styles) != "[2 1 3]" || strings.Join(e.texts, "|") != "やっほー|なのだ|地の文" {
+		t.Errorf("styles %v, texts %q", e.styles, e.texts)
 	}
 }

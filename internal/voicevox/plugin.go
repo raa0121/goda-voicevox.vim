@@ -154,7 +154,7 @@ func (p *Plugin) speak(_ context.Context, h sdk.Host, params []any) (any, error)
 			if err := ctx.Err(); err != nil {
 				return err
 			}
-			if err := p.speakOne(ctx, h, e, t, r.style, id); err != nil {
+			if err := p.speakOne(ctx, h, e, t, id); err != nil {
 				return err
 			}
 		}
@@ -169,8 +169,8 @@ func (p *Plugin) notifyReading(h sdk.Host, id int64, index int) {
 	}
 }
 
-func (p *Plugin) speakOne(ctx context.Context, h sdk.Host, e synthesizer, t Text, s Style, id int64) error {
-	wav, err := e.synthesize(t.Text, s, true)
+func (p *Plugin) speakOne(ctx context.Context, h sdk.Host, e synthesizer, t Text, id int64) error {
+	wav, err := e.synthesize(t.Text, t.Style, true)
 	if err != nil {
 		return err
 	}
@@ -198,7 +198,7 @@ func (p *Plugin) save(_ context.Context, h sdk.Host, params []any) (any, error) 
 		return nil, err
 	}
 	p.start(p.base, h, r.paths, func(ctx context.Context, e synthesizer) error {
-		f, pcm, err := synthesizeAll(ctx, e, r.texts, r.style)
+		f, pcm, err := synthesizeAll(ctx, e, r.texts)
 		if err != nil {
 			return err
 		}
@@ -212,14 +212,14 @@ func (p *Plugin) save(_ context.Context, h sdk.Host, params []any) (any, error) 
 }
 
 // synthesizeAll joins the PCM of every text, to write one WAV file.
-func synthesizeAll(ctx context.Context, e synthesizer, texts []Text, s Style) (audio.Format, []byte, error) {
+func synthesizeAll(ctx context.Context, e synthesizer, texts []Text) (audio.Format, []byte, error) {
 	var f audio.Format
 	var pcm bytes.Buffer
 	for i, t := range texts {
 		if err := ctx.Err(); err != nil {
 			return audio.Format{}, nil, err
 		}
-		wav, err := e.synthesize(t.Text, s, false)
+		wav, err := e.synthesize(t.Text, t.Style, false)
 		if err != nil {
 			return audio.Format{}, nil, err
 		}
@@ -292,7 +292,6 @@ func (p *Plugin) speakers(_ context.Context, _ sdk.Host, params []any) (any, err
 // request is what a job of speak or save needs.
 type request struct {
 	paths Paths
-	style Style
 	texts []Text
 }
 
@@ -305,10 +304,6 @@ func (p *Plugin) prepare(c Config, sp Speech) (request, error) {
 	if err != nil {
 		return request{}, fmt.Errorf("goda-voicevox: %w", err)
 	}
-	texts := Texts(Shape(sp.Lines, sp.Mode, sp.First), dict)
-	if len(texts) == 0 {
-		return request{}, errors.New("goda-voicevox: no text to read")
-	}
 	paths, err := Resolve(c)
 	if err != nil {
 		return request{}, fmt.Errorf("goda-voicevox: %w", err)
@@ -319,7 +314,11 @@ func (p *Plugin) prepare(c Config, sp Speech) (request, error) {
 	}
 	for _, s := range styles {
 		if s.ID == id {
-			return request{paths: paths, style: s, texts: texts}, nil
+			texts := Texts(Shape(sp.Lines, sp.Mode, sp.First), dict, NewCast(styles), s)
+			if len(texts) == 0 {
+				return request{}, errors.New("goda-voicevox: no text to read")
+			}
+			return request{paths: paths, texts: texts}, nil
 		}
 	}
 	return request{}, fmt.Errorf("goda-voicevox: no talk style %d in %s (see :GodaVoicevoxSpeaker)", id, paths.Models)
@@ -395,16 +394,23 @@ func (p *Plugin) message(h sdk.Host, kind, msg string) {
 type Text struct {
 	Index int
 	Text  string
+	Style Style
 }
 
 // Texts are the lines that have something to read, with the words of dict
 // replaced and trimmed: VOICEVOX CORE reads one at a time, so the first is
-// heard before the next is made.
-func Texts(lines []string, dict *Dictionary) []Text {
+// heard before the next is made. A line of a speaker of cast is read by
+// them, the others by def. The speaker is found before the words are
+// replaced, so that a word of the dictionary does not hide a name.
+func Texts(lines []string, dict *Dictionary, cast Cast, def Style) []Text {
 	var texts []Text
 	for i, l := range lines {
-		if t := strings.TrimSpace(dict.Replace(l)); t != "" {
-			texts = append(texts, Text{Index: i, Text: t})
+		s, words, ok := cast.Parse(l)
+		if !ok {
+			s, words = def, l
+		}
+		if t := strings.TrimSpace(dict.Replace(words)); t != "" {
+			texts = append(texts, Text{Index: i, Text: t, Style: s})
 		}
 	}
 	return texts

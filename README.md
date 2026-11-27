@@ -14,6 +14,7 @@ Built on [goda.vim](https://github.com/Shougo/goda.vim), with
 - The line being heard is highlighted.
 - A dictionary gives the readings of words such as "Vim".
 - The marks of Markdown are not read, and of code only the comments are.
+- A script is read by its speakers: `ずんだもん「こんにちは」`.
 
 ## Requirements
 
@@ -83,6 +84,14 @@ goda	ゴーダ
 let g:goda_voicevox#dictionary = '~/.config/goda-voicevox/dict.tsv'
 " Move the cursor to the line being heard.
 let g:goda_voicevox#follow = 1
+```
+
+A line that begins with a speaker and "「" is read by that speaker, so a
+script can be read, or saved into one WAV file:
+
+```
+ずんだもん「こんにちは、なのだ」
+四国めたん（あまあま）「やっほー」
 ```
 
 See `:help goda-voicevox` for the options.
