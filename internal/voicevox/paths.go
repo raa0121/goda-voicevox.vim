@@ -26,6 +26,8 @@ type Config struct {
 	Models string `json:"models"`
 	// Dictionary are the files of the readings of words; see Dictionary.
 	Dictionary []string `json:"dictionary"`
+	// CreditFile makes save write the credits in a text file too.
+	CreditFile bool `json:"credit_file"`
 }
 
 // Paths are the files VOICEVOX CORE needs.

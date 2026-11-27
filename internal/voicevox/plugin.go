@@ -83,7 +83,9 @@ func (p *Plugin) Handlers() map[string]sdk.Handler {
 		// ends.
 		"speak": p.speak,
 		// save(config, speech, path): writes speech.lines read aloud to the
-		// WAV file path, in the background as speak.
+		// WAV file path, in the background as speak, with the credits of
+		// the speakers in it, and with config.credit_file in a text file of
+		// the same name.
 		"save": p.save,
 		// speakers(config) -> [{id, label}]: the talk styles of the models.
 		"speakers": p.speakers,
@@ -226,10 +228,19 @@ func (p *Plugin) save(_ context.Context, h sdk.Host, params []any) (any, error) 
 		if err != nil {
 			return err
 		}
-		if err := writeFile(path, f, pcm); err != nil {
+		credits := Credits(r.texts)
+		if err := writeWAV(path, f, pcm, credits); err != nil {
 			return err
 		}
-		p.message(h, "info", "wrote "+path)
+		wrote := path
+		if c.CreditFile {
+			txt := CreditPath(path)
+			if err := writeAtomic(txt, []byte(strings.Join(credits, "\n")+"\n")); err != nil {
+				return err
+			}
+			wrote += " and " + txt
+		}
+		p.message(h, "info", fmt.Sprintf("wrote %s (%s)", wrote, strings.Join(credits, ", ")))
 		return nil
 	}, nil)
 	return nil, nil
@@ -266,13 +277,48 @@ func synthesizeAll(ctx context.Context, e synthesizer, texts []Text) (audio.Form
 	return f, pcm.Bytes(), nil
 }
 
+// Credits are those the terms of the voice models want where what they
+// read is published, one for each speaker of texts, in the order they speak.
+func Credits(texts []Text) []string {
+	var credits []string
+	seen := map[string]bool{}
+	for _, t := range texts {
+		if !seen[t.Style.Speaker] {
+			seen[t.Style.Speaker] = true
+			credits = append(credits, "VOICEVOX:"+t.Style.Speaker)
+		}
+	}
+	return credits
+}
+
+// CreditPath is the text file of the credits of the WAV file path: its name
+// with ".txt" for its extension.
+func CreditPath(path string) string {
+	txt := strings.TrimSuffix(path, filepath.Ext(path)) + ".txt"
+	if txt == path {
+		return path + ".txt"
+	}
+	return txt
+}
+
+// The credits are in the artist and the comment: players show one or the
+// other.
+func writeWAV(path string, f audio.Format, pcm []byte, credits []string) error {
+	credit := strings.Join(credits, ", ")
+	var b bytes.Buffer
+	if err := audio.WriteWAV(&b, f, pcm, audio.InfoItem{ID: "IART", Text: credit}, audio.InfoItem{ID: "ICMT", Text: credit}); err != nil {
+		return err
+	}
+	return writeAtomic(path, b.Bytes())
+}
+
 // The file is replaced only once it is whole.
-func writeFile(path string, f audio.Format, pcm []byte) error {
-	tmp, err := os.CreateTemp(filepath.Dir(path), ".goda-voicevox-*.wav")
+func writeAtomic(path string, data []byte) error {
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".goda-voicevox-*"+filepath.Ext(path))
 	if err != nil {
 		return err
 	}
-	if err := audio.WriteWAV(tmp, f, pcm); err != nil {
+	if _, err := tmp.Write(data); err != nil {
 		tmp.Close()
 		os.Remove(tmp.Name())
 		return err

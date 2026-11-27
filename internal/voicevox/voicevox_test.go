@@ -369,7 +369,9 @@ func TestSaveJoinsTheLines(t *testing.T) {
 	p, _ := newPlugin(t, func(context.Context, audio.Format, io.Reader) error { return nil })
 	h := &fakeHost{}
 	out := filepath.Join(t.TempDir(), "out.wav")
-	if _, err := p.Handlers()["save"](context.Background(), h, []any{cfg(dir), speech(1, 0, "あ", "い"), out}); err != nil {
+	c := cfg(dir)
+	c["credit_file"] = true
+	if _, err := p.Handlers()["save"](context.Background(), h, []any{c, speech(1, 0, "あ", "四国めたん「い」", "う"), out}); err != nil {
 		t.Fatal(err)
 	}
 	deadline := time.Now().Add(3 * time.Second)
@@ -388,8 +390,49 @@ func TestSaveJoinsTheLines(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if b, _ := io.ReadAll(pcm); string(b) != "あい" {
+	if b, _ := io.ReadAll(pcm); string(b) != "あいう" {
 		t.Errorf("pcm = %q", b)
+	}
+	wav, _ := os.ReadFile(out)
+	if !bytes.Contains(wav, []byte("IART\x33\x00\x00\x00VOICEVOX:ずんだもん, VOICEVOX:四国めたん\x00")) {
+		t.Errorf("no credit in the WAV file")
+	}
+	txt, err := os.ReadFile(strings.TrimSuffix(out, ".wav") + ".txt")
+	if err != nil || string(txt) != "VOICEVOX:ずんだもん\nVOICEVOX:四国めたん\n" {
+		t.Errorf("credit file %q, %v", txt, err)
+	}
+}
+
+func TestSaveWithoutCreditFile(t *testing.T) {
+	dir := downloaderDir(t)
+	p, _ := newPlugin(t, func(context.Context, audio.Format, io.Reader) error { return nil })
+	h := &fakeHost{}
+	out := filepath.Join(t.TempDir(), "out.wav")
+	if _, err := p.Handlers()["save"](context.Background(), h, []any{cfg(dir), speech(1, 0, "あ"), out}); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(3 * time.Second)
+	for len(h.notified()) == 0 && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if m := h.notified(); len(m) != 1 || m[0] != "info: goda-voicevox: wrote "+out+" (VOICEVOX:ずんだもん)" {
+		t.Fatalf("messages: %v", m)
+	}
+	if _, err := os.Stat(CreditPath(out)); !os.IsNotExist(err) {
+		t.Errorf("credit file: %v", err)
+	}
+}
+
+func TestCreditPath(t *testing.T) {
+	for in, want := range map[string]string{
+		"a/b.wav":   "a/b.txt",
+		"a/b":       "a/b.txt",
+		"a/b.txt":   "a/b.txt.txt",
+		"a/b.c.wav": "a/b.c.txt",
+	} {
+		if got := CreditPath(in); got != want {
+			t.Errorf("CreditPath(%q) = %q, want %q", in, got, want)
+		}
 	}
 }
 

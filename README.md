@@ -126,7 +126,9 @@ See `:help goda-voicevox` for the options.
 goda-voicevox.vim is MIT, and so are VOICEVOX CORE and its ONNX Runtime, but
 every voice model has terms of its own: see the README of the models the
 downloader got. Most of them want a credit such as "VOICEVOX:ずんだもん" where
-you publish what they read.
+you publish what they read. `:GodaVoicevoxSave` writes those credits into the
+WAV file, and with `let g:goda_voicevox#credit_file = 1` into a text file of
+the same name, but some models want another form or more: see their terms.
 
 ## Development
 

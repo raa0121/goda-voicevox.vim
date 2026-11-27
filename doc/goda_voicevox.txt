@@ -68,6 +68,10 @@ COMMANDS                                              *goda-voicevox-commands*
 		Write the lines of [range] (the current line by default) read
 		aloud to the WAV file {file}, in the background.  A message
 		says when it is written.
+		The credits of the speakers, as "VOICEVOX:ずんだもん", are
+		written in the artist and the comment of {file} (its LIST INFO
+		chunk), and with |g:goda_voicevox#credit_file| in a text file
+		too: see |goda-voicevox-terms|.
 
 :GodaVoicevoxSpeaker [style]                            *:GodaVoicevoxSpeaker*
 		Set |g:goda_voicevox#style_id| to [style]: an ID, or a label
@@ -190,6 +194,13 @@ g:goda_voicevox#prose_filetypes              *g:goda_voicevox#prose_filetypes*
 		Default: ["text", "help", "gitcommit", "mail", "rst", "org",
 		"asciidoc", "tex", "plaintex"]
 
+g:goda_voicevox#credit_file                      *g:goda_voicevox#credit_file*
+		When it is 1, |:GodaVoicevoxSave| writes the credits of the
+		speakers in a text file too, one on each line: the file of
+		{file} with ".txt" for its extension ("hello.wav" makes
+		"hello.txt").
+		Default: 0
+
 g:goda_voicevox#binary                                *g:goda_voicevox#binary*
 		A binary you build yourself: it is not built.
 		Default: goda-voicevox in the cache directory of goda.vim
@@ -288,7 +299,8 @@ TERMS                                                    *goda-voicevox-terms*
 goda-voicevox.vim is MIT, and so are VOICEVOX CORE and its ONNX Runtime, but
 every voice model has terms of its own: see the README of the models the
 downloader got.  Most of them want a credit such as "VOICEVOX:ずんだもん"
-where you publish what they read.
+where you publish what they read.  |:GodaVoicevoxSave| writes those credits
+with the file, but some models want another form or more: see their terms.
 
 ==============================================================================
 vim:tw=78:ts=8:ft=help:norl:noet:fen:

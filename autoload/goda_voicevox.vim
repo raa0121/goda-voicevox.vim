@@ -362,6 +362,7 @@ function! s:config() abort
         \ dict: s:path('goda_voicevox#dict_dir'),
         \ models: s:path('goda_voicevox#models_dir'),
         \ dictionary: s:paths('goda_voicevox#dictionary'),
+        \ credit_file: get(g:, 'goda_voicevox#credit_file', 0) ? v:true : v:false,
         \ }
 endfunction
 
