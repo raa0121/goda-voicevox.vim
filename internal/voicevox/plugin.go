@@ -22,7 +22,7 @@ const Name = "voicevox"
 
 // ScriptVersion goes with s:version in autoload/goda_voicevox.vim. Bump both
 // when the Vim script and the binary no longer work together.
-const ScriptVersion = 1
+const ScriptVersion = 2
 
 type synthesizer interface {
 	synthesize(text string, s Style, stream bool) (io.ReadCloser, error)
@@ -67,9 +67,11 @@ func (p *Plugin) ScriptVersion() int { return ScriptVersion }
 
 func (p *Plugin) Handlers() map[string]sdk.Handler {
 	return map[string]sdk.Handler{
-		// speak(config, style, lines): reads the lines aloud, after
+		// speak(config, style, lines, id): reads the lines aloud, after
 		// stopping what is being read. It returns once the job is started;
 		// the errors of the job are told by goda_voicevox#_message().
+		// goda_voicevox#_reading(id, index) is called as the line of index
+		// starts to be heard, and with an index of -1 once the job ends.
 		"speak": p.speak,
 		// save(config, style, lines, path): writes the lines read aloud to
 		// the WAV file path, in the background as speak.
@@ -115,12 +117,13 @@ func (p *Plugin) Close(ctx context.Context) error {
 
 func (p *Plugin) speak(_ context.Context, h sdk.Host, params []any) (any, error) {
 	var c Config
-	var id uint32
+	var style uint32
 	var lines []string
-	if err := sdk.DecodeArgs(params, &c, &id, &lines); err != nil {
+	var id int64
+	if err := sdk.DecodeArgs(params, &c, &style, &lines, &id); err != nil {
 		return nil, err
 	}
-	r, err := p.prepare(c, id, lines)
+	r, err := p.prepare(c, style, lines)
 	if err != nil {
 		return nil, err
 	}
@@ -133,22 +136,28 @@ func (p *Plugin) speak(_ context.Context, h sdk.Host, params []any) (any, error)
 	p.stopSpeech = stop
 	p.mu.Unlock()
 
-	p.start(ctx, h, func(ctx context.Context, e synthesizer) error {
+	p.start(ctx, h, r.paths, func(ctx context.Context, e synthesizer) error {
 		for _, t := range r.texts {
 			if err := ctx.Err(); err != nil {
 				return err
 			}
-			if err := p.speakOne(ctx, e, t, r.style); err != nil {
+			if err := p.speakOne(ctx, h, e, t, r.style, id); err != nil {
 				return err
 			}
 		}
 		return nil
-	}, r.paths)
+	}, func() { p.notifyReading(h, id, -1) })
 	return nil, nil
 }
 
-func (p *Plugin) speakOne(ctx context.Context, e synthesizer, text string, s Style) error {
-	wav, err := e.synthesize(text, s, true)
+func (p *Plugin) notifyReading(h sdk.Host, id int64, index int) {
+	if h != nil {
+		_ = h.Notify(p.base, "goda_voicevox#_reading", id, index)
+	}
+}
+
+func (p *Plugin) speakOne(ctx context.Context, h sdk.Host, e synthesizer, t Text, s Style, id int64) error {
+	wav, err := e.synthesize(t.Text, s, true)
 	if err != nil {
 		return err
 	}
@@ -157,25 +166,26 @@ func (p *Plugin) speakOne(ctx context.Context, e synthesizer, text string, s Sty
 	if err != nil {
 		return err
 	}
+	p.notifyReading(h, id, t.Index)
 	return p.Play(ctx, f, pcm)
 }
 
 func (p *Plugin) save(_ context.Context, h sdk.Host, params []any) (any, error) {
 	var c Config
-	var id uint32
+	var style uint32
 	var lines []string
 	var path string
-	if err := sdk.DecodeArgs(params, &c, &id, &lines, &path); err != nil {
+	if err := sdk.DecodeArgs(params, &c, &style, &lines, &path); err != nil {
 		return nil, err
 	}
 	if path == "" {
 		return nil, errors.New("goda-voicevox: no file name")
 	}
-	r, err := p.prepare(c, id, lines)
+	r, err := p.prepare(c, style, lines)
 	if err != nil {
 		return nil, err
 	}
-	p.start(p.base, h, func(ctx context.Context, e synthesizer) error {
+	p.start(p.base, h, r.paths, func(ctx context.Context, e synthesizer) error {
 		f, pcm, err := synthesizeAll(ctx, e, r.texts, r.style)
 		if err != nil {
 			return err
@@ -185,19 +195,19 @@ func (p *Plugin) save(_ context.Context, h sdk.Host, params []any) (any, error) 
 		}
 		p.message(h, "info", "wrote "+path)
 		return nil
-	}, r.paths)
+	}, nil)
 	return nil, nil
 }
 
 // synthesizeAll joins the PCM of every text, to write one WAV file.
-func synthesizeAll(ctx context.Context, e synthesizer, texts []string, s Style) (audio.Format, []byte, error) {
+func synthesizeAll(ctx context.Context, e synthesizer, texts []Text, s Style) (audio.Format, []byte, error) {
 	var f audio.Format
 	var pcm bytes.Buffer
 	for i, t := range texts {
 		if err := ctx.Err(); err != nil {
 			return audio.Format{}, nil, err
 		}
-		wav, err := e.synthesize(t, s, false)
+		wav, err := e.synthesize(t.Text, s, false)
 		if err != nil {
 			return audio.Format{}, nil, err
 		}
@@ -271,7 +281,7 @@ func (p *Plugin) speakers(_ context.Context, _ sdk.Host, params []any) (any, err
 type request struct {
 	paths Paths
 	style Style
-	texts []string
+	texts []Text
 }
 
 // prepare checks a request before its job starts, so that its errors are
@@ -316,13 +326,17 @@ func (p *Plugin) stylesOf(models string) ([]Style, error) {
 	return s, nil
 }
 
-// start runs job in the background, after the jobs before it.
-func (p *Plugin) start(ctx context.Context, h sdk.Host, job func(context.Context, synthesizer) error, paths Paths) {
+// start runs job in the background, after the jobs before it. done, when
+// it is not nil, is called once the job ends, run or not.
+func (p *Plugin) start(ctx context.Context, h sdk.Host, paths Paths, job func(context.Context, synthesizer) error, done func()) {
 	p.wg.Add(1)
 	go func() {
 		defer p.wg.Done()
 		p.job.Lock()
 		defer p.job.Unlock()
+		if done != nil {
+			defer done()
+		}
 		if ctx.Err() != nil {
 			return
 		}
@@ -363,14 +377,21 @@ func (p *Plugin) message(h sdk.Host, kind, msg string) {
 	_ = h.Notify(p.base, "goda_voicevox#_message", kind, msg)
 }
 
+// Text is a line to read: Index is its place in the lines it was taken
+// from.
+type Text struct {
+	Index int
+	Text  string
+}
+
 // Texts are the lines that have something to read, with the words of dict
 // replaced and trimmed: VOICEVOX CORE reads one at a time, so the first is
 // heard before the next is made.
-func Texts(lines []string, dict *Dictionary) []string {
-	var texts []string
-	for _, l := range lines {
+func Texts(lines []string, dict *Dictionary) []Text {
+	var texts []Text
+	for i, l := range lines {
 		if t := strings.TrimSpace(dict.Replace(l)); t != "" {
-			texts = append(texts, t)
+			texts = append(texts, Text{Index: i, Text: t})
 		}
 	}
 	return texts

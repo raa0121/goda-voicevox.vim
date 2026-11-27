@@ -11,6 +11,7 @@ Built on [goda.vim](https://github.com/Shougo/goda.vim), with
   first line is heard while the next ones are made (streamed with VOICEVOX
   CORE 0.17.1 or later).
 - A voice model is loaded when one of its styles is used first.
+- The line being heard is highlighted.
 - A dictionary gives the readings of words such as "Vim".
 
 ## Requirements
@@ -78,6 +79,8 @@ goda	ゴーダ
 
 ```vim
 let g:goda_voicevox#dictionary = '~/.config/goda-voicevox/dict.tsv'
+" Move the cursor to the line being heard.
+let g:goda_voicevox#follow = 1
 ```
 
 See `:help goda-voicevox` for the options.

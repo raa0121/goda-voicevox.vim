@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -130,8 +131,9 @@ func TestLoadStyles(t *testing.T) {
 func TestTexts(t *testing.T) {
 	dict := newDictionary(map[string]string{"vim": "ヴィム", "消える": ""})
 	got := Texts([]string{"  こんにちは ", "", " \t", "Vimなのだ", " 消える "}, dict)
-	if strings.Join(got, "|") != "こんにちは|ヴィムなのだ" {
-		t.Errorf("texts = %q", got)
+	want := []Text{{0, "こんにちは"}, {3, "ヴィムなのだ"}}
+	if len(got) != len(want) || got[0] != want[0] || got[1] != want[1] {
+		t.Errorf("texts = %v, want %v", got, want)
 	}
 }
 
@@ -156,6 +158,8 @@ func (e *fakeEngine) close() { e.closed = true }
 type fakeHost struct {
 	mu       sync.Mutex
 	messages []string
+	// reading gets the arguments of goda_voicevox#_reading, as "id:index".
+	reading chan string
 }
 
 func (h *fakeHost) Meta() sdk.Meta { return sdk.Meta{Host: sdk.HostNone} }
@@ -165,6 +169,12 @@ func (h *fakeHost) Call(context.Context, string, ...any) (any, error) {
 }
 
 func (h *fakeHost) Notify(_ context.Context, fn string, args ...any) error {
+	if fn == "goda_voicevox#_reading" && len(args) == 2 {
+		if h.reading != nil {
+			h.reading <- fmt.Sprintf("%v:%v", args[0], args[1])
+		}
+		return nil
+	}
 	if fn != "goda_voicevox#_message" || len(args) != 2 {
 		return errors.New("unexpected notification " + fn)
 	}
@@ -232,7 +242,7 @@ func TestSpeakPlaysEachLine(t *testing.T) {
 		return nil
 	})
 	h := &fakeHost{}
-	if _, err := p.Handlers()["speak"](context.Background(), h, []any{cfg(dir), int64(3), lines("一行目", "", "二行目")}); err != nil {
+	if _, err := p.Handlers()["speak"](context.Background(), h, []any{cfg(dir), int64(3), lines("一行目", "", "二行目"), int64(1)}); err != nil {
 		t.Fatal(err)
 	}
 	for _, want := range []string{"一行目", "二行目"} {
@@ -263,13 +273,13 @@ func TestSpeakStopsThePrevious(t *testing.T) {
 	})
 	h := &fakeHost{}
 	speak := p.Handlers()["speak"]
-	if _, err := speak(context.Background(), h, []any{cfg(dir), int64(3), lines("長い", "続き")}); err != nil {
+	if _, err := speak(context.Background(), h, []any{cfg(dir), int64(3), lines("長い", "続き"), int64(1)}); err != nil {
 		t.Fatal(err)
 	}
 	if got := <-started; got != "長い" {
 		t.Fatalf("started %q", got)
 	}
-	if _, err := speak(context.Background(), h, []any{cfg(dir), int64(3), lines("次")}); err != nil {
+	if _, err := speak(context.Background(), h, []any{cfg(dir), int64(3), lines("次"), int64(2)}); err != nil {
 		t.Fatal(err)
 	}
 	if got := <-stopped; got != "長い" {
@@ -303,7 +313,7 @@ func TestStop(t *testing.T) {
 	if _, err := p.Handlers()["stop"](context.Background(), h, nil); err != nil {
 		t.Fatalf("stop with nothing read: %v", err)
 	}
-	if _, err := p.Handlers()["speak"](context.Background(), h, []any{cfg(dir), int64(3), lines("一", "二")}); err != nil {
+	if _, err := p.Handlers()["speak"](context.Background(), h, []any{cfg(dir), int64(3), lines("一", "二"), int64(1)}); err != nil {
 		t.Fatal(err)
 	}
 	if got := <-started; got != "一" {
@@ -333,11 +343,12 @@ func TestSpeakErrors(t *testing.T) {
 	p, _ := newPlugin(t, func(context.Context, audio.Format, io.Reader) error { return nil })
 	speak := p.Handlers()["speak"]
 	for name, params := range map[string][]any{
-		"no text":       {cfg(dir), int64(3), lines(" ", "")},
-		"no style":      {cfg(dir), int64(99), lines("あ")},
-		"no dir":        {cfg(""), int64(3), lines("あ")},
-		"bad params":    {cfg(dir), "3", lines("あ")},
-		"no dictionary": {withDict(cfg(dir), filepath.Join(dir, "none.tsv")), int64(3), lines("あ")},
+		"no text":       {cfg(dir), int64(3), lines(" ", ""), int64(1)},
+		"no style":      {cfg(dir), int64(99), lines("あ"), int64(1)},
+		"no dir":        {cfg(""), int64(3), lines("あ"), int64(1)},
+		"bad params":    {cfg(dir), "3", lines("あ"), int64(1)},
+		"no dictionary": {withDict(cfg(dir), filepath.Join(dir, "none.tsv")), int64(3), lines("あ"), int64(1)},
+		"no speech id":  {cfg(dir), int64(3), lines("あ")},
 	} {
 		if _, err := speak(context.Background(), &fakeHost{}, params); err == nil {
 			t.Errorf("%s: no error", name)
@@ -379,7 +390,7 @@ func TestJobErrorsAreTold(t *testing.T) {
 	p, _ := newPlugin(t, func(context.Context, audio.Format, io.Reader) error { return nil })
 	p.OpenEngine = func(Paths) (synthesizer, error) { return nil, errors.New("broken core") }
 	h := &fakeHost{}
-	if _, err := p.Handlers()["speak"](context.Background(), h, []any{cfg(dir), int64(3), lines("あ")}); err != nil {
+	if _, err := p.Handlers()["speak"](context.Background(), h, []any{cfg(dir), int64(3), lines("あ"), int64(1)}); err != nil {
 		t.Fatal(err)
 	}
 	deadline := time.Now().Add(3 * time.Second)
@@ -405,5 +416,62 @@ func TestSpeakers(t *testing.T) {
 	first := items[0].(map[string]any)
 	if first["label"] != "ずんだもん（あまあま）" {
 		t.Errorf("first = %v", first)
+	}
+}
+
+func TestSpeakTellsTheLineRead(t *testing.T) {
+	dir := downloaderDir(t)
+	dict := filepath.Join(dir, "dict.tsv")
+	if err := os.WriteFile(dict, []byte("goda\tゴーダ\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	played := make(chan string, 10)
+	p, _ := newPlugin(t, func(_ context.Context, _ audio.Format, pcm io.Reader) error {
+		b, _ := io.ReadAll(pcm)
+		played <- string(b)
+		return nil
+	})
+	h := &fakeHost{reading: make(chan string, 10)}
+	if _, err := p.Handlers()["speak"](context.Background(), h, []any{withDict(cfg(dir), dict), int64(3), lines("", "Goda", "", "です"), int64(7)}); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"7:1", "7:3", "7:-1"} {
+		select {
+		case got := <-h.reading:
+			if got != want {
+				t.Errorf("reading %s, want %s", got, want)
+			}
+		case <-time.After(3 * time.Second):
+			t.Fatalf("%s was not told", want)
+		}
+	}
+	if got := <-played; got != "ゴーダ" {
+		t.Errorf("played %q, want ゴーダ", got)
+	}
+}
+
+func TestStoppedSpeechEnds(t *testing.T) {
+	dir := downloaderDir(t)
+	p, _ := newPlugin(t, func(ctx context.Context, _ audio.Format, _ io.Reader) error {
+		<-ctx.Done()
+		return ctx.Err()
+	})
+	h := &fakeHost{reading: make(chan string, 10)}
+	if _, err := p.Handlers()["speak"](context.Background(), h, []any{cfg(dir), int64(3), lines("一", "二"), int64(1)}); err != nil {
+		t.Fatal(err)
+	}
+	if got := <-h.reading; got != "1:0" {
+		t.Fatalf("reading %s", got)
+	}
+	if _, err := p.Handlers()["stop"](context.Background(), h, nil); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case got := <-h.reading:
+		if got != "1:-1" {
+			t.Errorf("reading %s after the stop, want 1:-1", got)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("the end was not told")
 	}
 }

@@ -1,12 +1,33 @@
 " goda-voicevox.vim - read text aloud with VOICEVOX CORE, on goda.vim.
 
 " ScriptVersion in internal/voicevox/plugin.go.
-let s:version = #{version: 1, module: 'github.com/raa0121/goda-voicevox.vim'}
+let s:version = #{version: 2, module: 'github.com/raa0121/goda-voicevox.vim'}
 
 " The plugin builds its own directory: there is no configuration of the user.
 let s:goda = goda#configured#new('voicevox',
       \ extend(#{status: v:false, dir: expand('<sfile>:p:h:h')}, s:version))
 call s:goda.register()
+
+" The speech being read: its ID, and where its lines are in which buffer
+" (top is 0 when the text is not of a buffer). The IDs of the binary's
+" notifications tell those of an earlier speech apart.
+let s:speech = #{id: 0, bufnr: 0, top: 0}
+let s:last_id = 0
+
+let s:prop = 'goda_voicevox_reading'
+if has('nvim')
+  let s:ns = nvim_create_namespace(s:prop)
+endif
+
+" A color scheme clears the default link.
+function! s:define_highlight() abort
+  highlight default link GodaVoicevoxReading Search
+endfunction
+call s:define_highlight()
+augroup goda_voicevox
+  autocmd!
+  autocmd ColorScheme * call s:define_highlight()
+augroup END
 
 " ---------------------------------------------------------------------------
 " API
@@ -19,16 +40,18 @@ endfunction
 " Read the lines {first} to {last} of the current buffer aloud, or {text}
 " (a String or a List of lines) when it is given.
 function! goda_voicevox#speak(first, last, text = v:null) abort
-  call s:request('speak', s:style_id(), s:lines(a:first, a:last, a:text))
+  let of_buffer = a:text is v:null || a:text is# ''
+  call s:speak(s:lines(a:first, a:last, a:text), of_buffer ? a:first : 0)
 endfunction
 
 " Read the text of the Visual selection aloud.
 function! goda_voicevox#speak_visual() abort
-  call s:request('speak', s:style_id(), s:selection())
+  call s:speak(s:selection(), min([line('v'), line('.')]))
 endfunction
 
 " Stop reading.  The binary is not started for it: then nothing is read.
 function! goda_voicevox#stop() abort
+  call s:end_speech()
   if goda#is_running('voicevox')
     call s:request_raw('stop')
   endif
@@ -90,6 +113,39 @@ function! goda_voicevox#complete_speaker(arglead, cmdline, cursorpos) abort
   return filter(labels, {_, l -> stridx(l, a:arglead) == 0})
 endfunction
 
+" The Go side calls it as the line {index} of the speech {id} starts to be
+" heard, and with an {index} of -1 once the speech ends.
+"
+" Vim runs it as a command of the channel, after which the screen is not
+" redrawn: the highlight would show only at the next redraw, as when the
+" cursor moves.
+function! goda_voicevox#_reading(id, index) abort
+  if a:id != s:speech.id
+    return
+  endif
+  call s:reading(a:index)
+  redraw
+endfunction
+
+function! s:reading(index) abort
+  if a:index < 0
+    call s:end_speech()
+    return
+  endif
+  call s:clear_highlight(s:speech.bufnr)
+  if s:speech.top == 0 || !bufloaded(s:speech.bufnr)
+    return
+  endif
+  let lnum = s:speech.top + a:index
+  if lnum > getbufinfo(s:speech.bufnr)[0].linecount
+    return
+  endif
+  call s:highlight(s:speech.bufnr, lnum)
+  if get(g:, 'goda_voicevox#follow', 0)
+    call s:follow(s:speech.bufnr, lnum)
+  endif
+endfunction
+
 " The Go side calls it with the outcome of a job that runs in the
 " background.
 function! goda_voicevox#_message(kind, msg) abort
@@ -103,11 +159,66 @@ endfunction
 " ---------------------------------------------------------------------------
 " Internal
 
+" The notifications of the binary may come before goda#request() returns:
+" s:speech is set before it.
+function! s:speak(lines, top) abort
+  call s:end_speech()
+  let s:last_id += 1
+  let s:speech = #{id: s:last_id, bufnr: bufnr('%'), top: a:top}
+  if !s:request('speak', s:style_id(), a:lines, s:speech.id)
+    call s:end_speech()
+  endif
+endfunction
+
+function! s:end_speech() abort
+  call s:clear_highlight(s:speech.bufnr)
+  let s:speech = #{id: 0, bufnr: 0, top: 0}
+endfunction
+
+" Text properties and extmarks are of the buffer, and move with its lines
+" when they are edited, unlike matchaddpos() of a window.
+function! s:highlight(bufnr, lnum) abort
+  let len = strlen(getbufline(a:bufnr, a:lnum)[0])
+  if has('nvim')
+    call nvim_buf_set_extmark(a:bufnr, s:ns, a:lnum - 1, 0,
+          \ #{end_col: len, hl_group: 'GodaVoicevoxReading'})
+    return
+  endif
+  if empty(prop_type_get(s:prop))
+    call prop_type_add(s:prop, #{highlight: 'GodaVoicevoxReading'})
+  endif
+  call prop_add(a:lnum, 1, #{type: s:prop, bufnr: a:bufnr, length: len})
+endfunction
+
+function! s:clear_highlight(bufnr) abort
+  if a:bufnr == 0 || !bufloaded(a:bufnr)
+    return
+  endif
+  if has('nvim')
+    call nvim_buf_clear_namespace(a:bufnr, s:ns, 0, -1)
+  elseif !empty(prop_type_get(s:prop))
+    call prop_remove(#{type: s:prop, bufnr: a:bufnr, all: v:true})
+  endif
+endfunction
+
+" The cursor of the current window is left where it is out of Normal mode,
+" not to move it under what is being typed.
+function! s:follow(bufnr, lnum) abort
+  for winid in win_findbuf(a:bufnr)
+    if winid == win_getid() && mode() !=# 'n'
+      continue
+    endif
+    call win_execute(winid, 'call cursor(' . a:lnum . ', 1) | normal! zv')
+  endfor
+endfunction
+
 function! s:request(method, ...) abort
   try
     call call('goda#request', ['voicevox', a:method, s:config()] + a:000)
+    return v:true
   catch
     call s:error(v:exception)
+    return v:false
   endtry
 endfunction
 

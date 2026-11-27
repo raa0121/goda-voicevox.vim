@@ -9,6 +9,7 @@ Mappings		|goda-voicevox-mappings|
 Functions		|goda-voicevox-functions|
 Variables		|goda-voicevox-variables|
 Dictionary		|goda-voicevox-dictionary|
+Highlights		|goda-voicevox-highlights|
 Terms			|goda-voicevox-terms|
 
 ==============================================================================
@@ -23,7 +24,8 @@ Every line is read in turn, and the first is heard while the next ones are
 made.  With VOICEVOX CORE 0.17.1 or later and a voice model of VVM format 2, a
 line starts before it is made whole.  A new reading stops the one before it.
 
-The readings of words such as "Vim" can be given in a dictionary, see
+The line being heard is highlighted, see |goda-voicevox-highlights|.  The
+readings of words such as "Vim" can be given in a dictionary, see
 |goda-voicevox-dictionary|.
 
 A voice model is loaded when one of its styles is used first.  The errors of
@@ -140,6 +142,12 @@ g:goda_voicevox#dictionary                        *g:goda_voicevox#dictionary*
 		|goda-voicevox-dictionary|.
 		Default: none
 
+g:goda_voicevox#follow                                *g:goda_voicevox#follow*
+		When it is 1, the cursor follows the line being heard, in the
+		windows of the buffer.  The cursor of the current window is
+		not moved out of Normal mode.
+		Default: 0
+
 g:goda_voicevox#binary                                *g:goda_voicevox#binary*
 		A binary you build yourself: it is not built.
 		Default: goda-voicevox in the cache directory of goda.vim
@@ -174,6 +182,18 @@ The words are replaced before the text is read, and in the files of
 - A word of a later file replaces the same word of an earlier one.
 
 The files are read again at every reading: an edit is used at once.
+
+==============================================================================
+HIGHLIGHTS                                          *goda-voicevox-highlights*
+
+GodaVoicevoxReading                                     *hl-GodaVoicevoxReading*
+		The text of the line being heard.  It is a text property in
+		Vim and an extmark in Neovim.
+		Default: links to |hl-Search|
+
+The text of |:GodaVoicevoxSpeak| {text} is not highlighted.  The line is
+found by its number when it starts: lines added or deleted above it while
+the text is read put the highlight on another line.
 
 ==============================================================================
 TERMS                                                    *goda-voicevox-terms*
