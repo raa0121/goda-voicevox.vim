@@ -53,6 +53,9 @@ COMMANDS                                              *goda-voicevox-commands*
 		by default).  The text may have a "|": the command cannot be
 		followed by another one.
 
+:GodaVoicevoxSpeakBuffer                            *:GodaVoicevoxSpeakBuffer*
+		Read the whole buffer aloud, as ":%GodaVoicevoxSpeak".
+
 :GodaVoicevoxStop                                          *:GodaVoicevoxStop*
 		Stop reading, the lines not read yet included.  The files of
 		|:GodaVoicevoxSave| are still written.
@@ -76,6 +79,8 @@ MAPPINGS                                              *goda-voicevox-mappings*
 <Plug>(goda-voicevox-speak)                      *<Plug>(goda-voicevox-speak)*
 		Normal mode: read the current line aloud.
 		Visual mode: read the selected characters aloud.
+<Plug>(goda-voicevox-speak-buffer)        *<Plug>(goda-voicevox-speak-buffer)*
+		Normal mode: as |:GodaVoicevoxSpeakBuffer|.
 <Plug>(goda-voicevox-stop)                        *<Plug>(goda-voicevox-stop)*
 		Normal mode: as |:GodaVoicevoxStop|.
 >

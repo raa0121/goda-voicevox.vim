@@ -56,6 +56,7 @@ let g:goda_voicevox#dir = 'C:/voicevox_core'
 :GodaVoicevoxSpeak                 " read the current line
 :'<,'>GodaVoicevoxSpeak            " read the lines
 :GodaVoicevoxSpeak こんにちは       " read the text
+:GodaVoicevoxSpeakBuffer           " read the whole buffer
 :GodaVoicevoxStop                  " stop reading
 :%GodaVoicevoxSave ~/hello.wav     " write the buffer read aloud
 :GodaVoicevoxSpeaker               " choose the speaker from a list

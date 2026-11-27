@@ -8,6 +8,8 @@ let g:loaded_goda_voicevox = 1
 " No -bar: the text may have a "|".
 command! -range -nargs=* GodaVoicevoxSpeak
       \ call goda_voicevox#speak(<line1>, <line2>, <q-args>)
+command! -bar GodaVoicevoxSpeakBuffer
+      \ call goda_voicevox#speak(1, line('$'))
 command! -bar -range -nargs=1 -complete=file GodaVoicevoxSave
       \ call goda_voicevox#save(<line1>, <line2>, <q-args>)
 command! -bar -nargs=? -complete=customlist,goda_voicevox#complete_speaker
@@ -19,5 +21,7 @@ nnoremap <silent> <Plug>(goda-voicevox-speak)
       \ <Cmd>call goda_voicevox#speak(line('.'), line('.'))<CR>
 xnoremap <silent> <Plug>(goda-voicevox-speak)
       \ <Cmd>call goda_voicevox#speak_visual()<CR><Esc>
+nnoremap <silent> <Plug>(goda-voicevox-speak-buffer)
+      \ <Cmd>call goda_voicevox#speak(1, line('$'))<CR>
 nnoremap <silent> <Plug>(goda-voicevox-stop)
       \ <Cmd>call goda_voicevox#stop()<CR>
