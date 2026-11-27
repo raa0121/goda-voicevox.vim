@@ -1,7 +1,7 @@
 " goda-voicevox.vim - read text aloud with VOICEVOX CORE, on goda.vim.
 
 " ScriptVersion in internal/voicevox/plugin.go.
-let s:version = #{version: 2, module: 'github.com/raa0121/goda-voicevox.vim'}
+let s:version = #{version: 3, module: 'github.com/raa0121/goda-voicevox.vim'}
 
 " The plugin builds its own directory: there is no configuration of the user.
 let s:goda = goda#configured#new('voicevox',
@@ -40,13 +40,19 @@ endfunction
 " Read the lines {first} to {last} of the current buffer aloud, or {text}
 " (a String or a List of lines) when it is given.
 function! goda_voicevox#speak(first, last, text = v:null) abort
-  let of_buffer = a:text is v:null || a:text is# ''
-  call s:speak(s:lines(a:first, a:last, a:text), of_buffer ? a:first : 0)
+  if a:text is v:null || a:text is# ''
+    let [lines, mode] = s:buffer_text(a:first, a:last)
+    call s:speak(lines, a:first, mode)
+  else
+    call s:speak(type(a:text) == v:t_list ? a:text : split(a:text, "\n"), 0, 'plain')
+  endif
 endfunction
 
-" Read the text of the Visual selection aloud.
+" Read the text of the Visual selection aloud.  It is read as it is, but in
+" Markdown.
 function! goda_voicevox#speak_visual() abort
-  call s:speak(s:selection(), min([line('v'), line('.')]))
+  let mode = s:mode() ==# 'markdown' ? 'markdown' : 'plain'
+  call s:speak(s:selection(), min([line('v'), line('.')]), mode)
 endfunction
 
 " Stop reading.  The binary is not started for it: then nothing is read.
@@ -64,7 +70,10 @@ function! goda_voicevox#save(first, last, path) abort
     return
   endif
   let path = s:native(fnamemodify(expand(a:path), ':p'))
-  call s:request('save', s:style_id(), s:lines(a:first, a:last, v:null), path)
+  let [lines, mode] = s:buffer_text(a:first, a:last)
+  call s:request('save',
+        \ #{style: s:style_id(), lines: lines, id: 0, mode: mode, first: a:first},
+        \ path)
 endfunction
 
 " The talk styles of the voice models: [{id, label}].
@@ -161,13 +170,91 @@ endfunction
 
 " The notifications of the binary may come before goda#request() returns:
 " s:speech is set before it.
-function! s:speak(lines, top) abort
+function! s:speak(lines, top, mode) abort
   call s:end_speech()
   let s:last_id += 1
   let s:speech = #{id: s:last_id, bufnr: bufnr('%'), top: a:top}
-  if !s:request('speak', s:style_id(), a:lines, s:speech.id)
+  let speech = #{style: s:style_id(), lines: a:lines, id: s:speech.id,
+        \ mode: a:mode, first: a:top}
+  if !s:request('speak', speech)
     call s:end_speech()
   endif
+endfunction
+
+" The lines {first} to {last} of the current buffer and the mode of the
+" binary's Shape for them: in code, the comments alone.
+function! s:buffer_text(first, last) abort
+  let mode = s:mode()
+  if mode ==# 'comment'
+    let comments = s:comments(a:first, a:last)
+    if comments isnot v:null
+      return [comments, mode]
+    endif
+    let mode = 'plain'
+  endif
+  return [getline(a:first, a:last), mode]
+endfunction
+
+let s:prose_filetypes = ['text', 'help', 'gitcommit', 'mail', 'rst', 'org',
+      \ 'asciidoc', 'tex', 'plaintex']
+
+function! s:mode() abort
+  if !get(g:, 'goda_voicevox#shape', 1)
+    return 'plain'
+  endif
+  let filetypes = split(&filetype, '\.')
+  if index(filetypes, 'markdown') >= 0
+    return 'markdown'
+  endif
+  let prose = get(g:, 'goda_voicevox#prose_filetypes', s:prose_filetypes)
+  if empty(filetypes)
+        \ || !empty(filter(copy(filetypes), {_, f -> index(prose, f) >= 0}))
+    return 'plain'
+  endif
+  return 'comment'
+endfunction
+
+" The comments of the lines, one String for each line, or v:null when the
+" buffer is not highlighted: then what is a comment is not known.  The
+" comments of a line are split by "\x1f", for the binary to take the marks
+" out of each.
+function! s:comments(first, last) abort
+  if has('nvim')
+    let found = luaeval(
+          \ 'require("goda_voicevox.comments").treesitter(_A[1], _A[2], _A[3])',
+          \ [bufnr('%'), a:first, a:last])
+    if found isnot v:null
+      return found
+    endif
+  endif
+  if !exists('b:current_syntax')
+    return v:null
+  endif
+  let comments = []
+  for lnum in range(a:first, a:last)
+    let parts = []
+    let part = ''
+    let col = 1
+    for ch in split(getline(lnum), '\zs')
+      if s:is_comment(lnum, col)
+        let part .= ch
+      elseif part !=# ''
+        call add(parts, part)
+        let part = ''
+      endif
+      let col += strlen(ch)
+    endfor
+    call add(comments, join(part ==# '' ? parts : parts + [part], "\x1f"))
+  endfor
+  return comments
+endfunction
+
+" Most syntax files name their groups of comments "...Comment" and link
+" them to Comment; a TODO in a comment is Todo.
+function! s:is_comment(lnum, col) abort
+  let id = synID(a:lnum, a:col, 1)
+  return synIDattr(id, 'name') =~? 'comment'
+        \ || synIDattr(synIDtrans(id), 'name') =~# '^\%(Comment\|Todo\|SpecialComment\)$'
 endfunction
 
 function! s:end_speech() abort
@@ -267,13 +354,6 @@ function! s:native(path) abort
   endif
   let out = system('cygpath -w ' . shellescape(a:path))
   return v:shell_error ? a:path : substitute(out, '\n\+$', '', '')
-endfunction
-
-function! s:lines(first, last, text) abort
-  if a:text is v:null || a:text is# ''
-    return getline(a:first, a:last)
-  endif
-  return type(a:text) == v:t_list ? a:text : split(a:text, "\n")
 endfunction
 
 " Called in Visual mode, from a <Cmd> mapping.

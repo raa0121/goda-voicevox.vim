@@ -9,6 +9,7 @@ Mappings		|goda-voicevox-mappings|
 Functions		|goda-voicevox-functions|
 Variables		|goda-voicevox-variables|
 Dictionary		|goda-voicevox-dictionary|
+Shape			|goda-voicevox-shape|
 Highlights		|goda-voicevox-highlights|
 Terms			|goda-voicevox-terms|
 
@@ -26,7 +27,8 @@ line starts before it is made whole.  A new reading stops the one before it.
 
 The line being heard is highlighted, see |goda-voicevox-highlights|.  The
 readings of words such as "Vim" can be given in a dictionary, see
-|goda-voicevox-dictionary|.
+|goda-voicevox-dictionary|.  The marks of Markdown are not read, and of code
+only the comments are, see |goda-voicevox-shape|.
 
 A voice model is loaded when one of its styles is used first.  The errors of
 the background are shown as messages.
@@ -153,6 +155,17 @@ g:goda_voicevox#follow                                *g:goda_voicevox#follow*
 		not moved out of Normal mode.
 		Default: 0
 
+g:goda_voicevox#shape                                  *g:goda_voicevox#shape*
+		When it is 0, the lines are read as they are: see
+		|goda-voicevox-shape|.
+		Default: 1
+
+g:goda_voicevox#prose_filetypes              *g:goda_voicevox#prose_filetypes*
+		The filetypes that are read as they are, not as code: see
+		|goda-voicevox-shape|.
+		Default: ["text", "help", "gitcommit", "mail", "rst", "org",
+		"asciidoc", "tex", "plaintex"]
+
 g:goda_voicevox#binary                                *g:goda_voicevox#binary*
 		A binary you build yourself: it is not built.
 		Default: goda-voicevox in the cache directory of goda.vim
@@ -187,6 +200,31 @@ The words are replaced before the text is read, and in the files of
 - A word of a later file replaces the same word of an earlier one.
 
 The files are read again at every reading: an edit is used at once.
+
+==============================================================================
+SHAPE                                                    *goda-voicevox-shape*
+
+The lines of a buffer, as |:GodaVoicevoxSpeak| and |:GodaVoicevoxSave| read
+them, are made fit to be read by the 'filetype' of the buffer:
+
+markdown	The marks are left out: "#" of the headings, "**" and the
+		others of emphasis, "-" of the lists, ">" of the quotes, the
+		"|" of the tables (the cells are read in turn), HTML tags.  A
+		link is read by its text, an image by its alternative text,
+		and URLs, code blocks and a front matter at the top are not
+		read.
+code		Only the comments are read, without their marks ("//", "#",
+		"/* */" ...) and URLs.  A comment is what the highlighting of
+		the buffer takes as one: the groups of |:syntax|, or in Neovim
+		the captures "@comment" of treesitter when it highlights the
+		buffer.  When the buffer is not highlighted, the lines are read
+		as they are.
+others		The filetypes of |g:goda_voicevox#prose_filetypes|, and no
+		filetype, are read as they are.
+
+A line with no letter or digit left ("-----") is not read.  The text of
+|:GodaVoicevoxSpeak| {text} is read as it is, and so is the Visual selection
+of |<Plug>(goda-voicevox-speak)| but in Markdown.
 
 ==============================================================================
 HIGHLIGHTS                                          *goda-voicevox-highlights*

@@ -22,7 +22,7 @@ const Name = "voicevox"
 
 // ScriptVersion goes with s:version in autoload/goda_voicevox.vim. Bump both
 // when the Vim script and the binary no longer work together.
-const ScriptVersion = 2
+const ScriptVersion = 3
 
 type synthesizer interface {
 	synthesize(text string, s Style, stream bool) (io.ReadCloser, error)
@@ -67,14 +67,15 @@ func (p *Plugin) ScriptVersion() int { return ScriptVersion }
 
 func (p *Plugin) Handlers() map[string]sdk.Handler {
 	return map[string]sdk.Handler{
-		// speak(config, style, lines, id): reads the lines aloud, after
-		// stopping what is being read. It returns once the job is started;
-		// the errors of the job are told by goda_voicevox#_message().
-		// goda_voicevox#_reading(id, index) is called as the line of index
-		// starts to be heard, and with an index of -1 once the job ends.
+		// speak(config, speech): reads speech.lines aloud, after stopping
+		// what is being read. It returns once the job is started; the
+		// errors of the job are told by goda_voicevox#_message().
+		// goda_voicevox#_reading(speech.id, index) is called as the line of
+		// index starts to be heard, and with an index of -1 once the job
+		// ends.
 		"speak": p.speak,
-		// save(config, style, lines, path): writes the lines read aloud to
-		// the WAV file path, in the background as speak.
+		// save(config, speech, path): writes speech.lines read aloud to the
+		// WAV file path, in the background as speak.
 		"save": p.save,
 		// speakers(config) -> [{id, label}]: the talk styles of the models.
 		"speakers": p.speakers,
@@ -115,15 +116,27 @@ func (p *Plugin) Close(ctx context.Context) error {
 	return nil
 }
 
+// Speech is what speak and save read.
+type Speech struct {
+	// Style is the ID of the style that reads.
+	Style uint32   `json:"style"`
+	Lines []string `json:"lines"`
+	// ID tells the notifications of speak apart.
+	ID int64 `json:"id"`
+	// Mode is that of Shape.
+	Mode string `json:"mode"`
+	// First is the number of the first line in its buffer, or 0.
+	First int `json:"first"`
+}
+
 func (p *Plugin) speak(_ context.Context, h sdk.Host, params []any) (any, error) {
 	var c Config
-	var style uint32
-	var lines []string
-	var id int64
-	if err := sdk.DecodeArgs(params, &c, &style, &lines, &id); err != nil {
+	var sp Speech
+	if err := sdk.DecodeArgs(params, &c, &sp); err != nil {
 		return nil, err
 	}
-	r, err := p.prepare(c, style, lines)
+	id := sp.ID
+	r, err := p.prepare(c, sp)
 	if err != nil {
 		return nil, err
 	}
@@ -172,16 +185,15 @@ func (p *Plugin) speakOne(ctx context.Context, h sdk.Host, e synthesizer, t Text
 
 func (p *Plugin) save(_ context.Context, h sdk.Host, params []any) (any, error) {
 	var c Config
-	var style uint32
-	var lines []string
+	var sp Speech
 	var path string
-	if err := sdk.DecodeArgs(params, &c, &style, &lines, &path); err != nil {
+	if err := sdk.DecodeArgs(params, &c, &sp, &path); err != nil {
 		return nil, err
 	}
 	if path == "" {
 		return nil, errors.New("goda-voicevox: no file name")
 	}
-	r, err := p.prepare(c, style, lines)
+	r, err := p.prepare(c, sp)
 	if err != nil {
 		return nil, err
 	}
@@ -287,12 +299,13 @@ type request struct {
 // prepare checks a request before its job starts, so that its errors are
 // those of the request. The dictionary is read again every time, so that an
 // edit of it is used at once.
-func (p *Plugin) prepare(c Config, id uint32, lines []string) (request, error) {
+func (p *Plugin) prepare(c Config, sp Speech) (request, error) {
+	id := sp.Style
 	dict, err := LoadDictionary(c.Dictionary)
 	if err != nil {
 		return request{}, fmt.Errorf("goda-voicevox: %w", err)
 	}
-	texts := Texts(lines, dict)
+	texts := Texts(Shape(sp.Lines, sp.Mode, sp.First), dict)
 	if len(texts) == 0 {
 		return request{}, errors.New("goda-voicevox: no text to read")
 	}

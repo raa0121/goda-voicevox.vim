@@ -13,6 +13,7 @@ Built on [goda.vim](https://github.com/Shougo/goda.vim), with
 - A voice model is loaded when one of its styles is used first.
 - The line being heard is highlighted.
 - A dictionary gives the readings of words such as "Vim".
+- The marks of Markdown are not read, and of code only the comments are.
 
 ## Requirements
 

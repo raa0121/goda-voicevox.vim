@@ -220,6 +220,11 @@ func newPlugin(t *testing.T, play func(context.Context, audio.Format, io.Reader)
 // As the editor sends them: objects are map[string]any, integers int64.
 func cfg(dir string) map[string]any { return map[string]any{"dir": dir} }
 
+// speech is a Speech as the editor sends it.
+func speech(style, id int, text ...string) map[string]any {
+	return map[string]any{"style": int64(style), "id": int64(id), "lines": lines(text...), "mode": "plain", "first": int64(0)}
+}
+
 func withDict(c map[string]any, files ...string) map[string]any {
 	c["dictionary"] = lines(files...)
 	return c
@@ -242,7 +247,7 @@ func TestSpeakPlaysEachLine(t *testing.T) {
 		return nil
 	})
 	h := &fakeHost{}
-	if _, err := p.Handlers()["speak"](context.Background(), h, []any{cfg(dir), int64(3), lines("一行目", "", "二行目"), int64(1)}); err != nil {
+	if _, err := p.Handlers()["speak"](context.Background(), h, []any{cfg(dir), speech(3, 1, "一行目", "", "二行目")}); err != nil {
 		t.Fatal(err)
 	}
 	for _, want := range []string{"一行目", "二行目"} {
@@ -273,13 +278,13 @@ func TestSpeakStopsThePrevious(t *testing.T) {
 	})
 	h := &fakeHost{}
 	speak := p.Handlers()["speak"]
-	if _, err := speak(context.Background(), h, []any{cfg(dir), int64(3), lines("長い", "続き"), int64(1)}); err != nil {
+	if _, err := speak(context.Background(), h, []any{cfg(dir), speech(3, 1, "長い", "続き")}); err != nil {
 		t.Fatal(err)
 	}
 	if got := <-started; got != "長い" {
 		t.Fatalf("started %q", got)
 	}
-	if _, err := speak(context.Background(), h, []any{cfg(dir), int64(3), lines("次"), int64(2)}); err != nil {
+	if _, err := speak(context.Background(), h, []any{cfg(dir), speech(3, 2, "次")}); err != nil {
 		t.Fatal(err)
 	}
 	if got := <-stopped; got != "長い" {
@@ -313,7 +318,7 @@ func TestStop(t *testing.T) {
 	if _, err := p.Handlers()["stop"](context.Background(), h, nil); err != nil {
 		t.Fatalf("stop with nothing read: %v", err)
 	}
-	if _, err := p.Handlers()["speak"](context.Background(), h, []any{cfg(dir), int64(3), lines("一", "二"), int64(1)}); err != nil {
+	if _, err := p.Handlers()["speak"](context.Background(), h, []any{cfg(dir), speech(3, 1, "一", "二")}); err != nil {
 		t.Fatal(err)
 	}
 	if got := <-started; got != "一" {
@@ -343,12 +348,12 @@ func TestSpeakErrors(t *testing.T) {
 	p, _ := newPlugin(t, func(context.Context, audio.Format, io.Reader) error { return nil })
 	speak := p.Handlers()["speak"]
 	for name, params := range map[string][]any{
-		"no text":       {cfg(dir), int64(3), lines(" ", ""), int64(1)},
-		"no style":      {cfg(dir), int64(99), lines("あ"), int64(1)},
-		"no dir":        {cfg(""), int64(3), lines("あ"), int64(1)},
-		"bad params":    {cfg(dir), "3", lines("あ"), int64(1)},
-		"no dictionary": {withDict(cfg(dir), filepath.Join(dir, "none.tsv")), int64(3), lines("あ"), int64(1)},
-		"no speech id":  {cfg(dir), int64(3), lines("あ")},
+		"no text":       {cfg(dir), speech(3, 1, " ", "")},
+		"no style":      {cfg(dir), speech(99, 1, "あ")},
+		"no dir":        {cfg(""), speech(3, 1, "あ")},
+		"bad params":    {cfg(dir), map[string]any{"style": "3", "lines": lines("あ")}},
+		"no dictionary": {withDict(cfg(dir), filepath.Join(dir, "none.tsv")), speech(3, 1, "あ")},
+		"no speech":     {cfg(dir)},
 	} {
 		if _, err := speak(context.Background(), &fakeHost{}, params); err == nil {
 			t.Errorf("%s: no error", name)
@@ -361,7 +366,7 @@ func TestSaveJoinsTheLines(t *testing.T) {
 	p, _ := newPlugin(t, func(context.Context, audio.Format, io.Reader) error { return nil })
 	h := &fakeHost{}
 	out := filepath.Join(t.TempDir(), "out.wav")
-	if _, err := p.Handlers()["save"](context.Background(), h, []any{cfg(dir), int64(1), lines("あ", "い"), out}); err != nil {
+	if _, err := p.Handlers()["save"](context.Background(), h, []any{cfg(dir), speech(1, 0, "あ", "い"), out}); err != nil {
 		t.Fatal(err)
 	}
 	deadline := time.Now().Add(3 * time.Second)
@@ -390,7 +395,7 @@ func TestJobErrorsAreTold(t *testing.T) {
 	p, _ := newPlugin(t, func(context.Context, audio.Format, io.Reader) error { return nil })
 	p.OpenEngine = func(Paths) (synthesizer, error) { return nil, errors.New("broken core") }
 	h := &fakeHost{}
-	if _, err := p.Handlers()["speak"](context.Background(), h, []any{cfg(dir), int64(3), lines("あ"), int64(1)}); err != nil {
+	if _, err := p.Handlers()["speak"](context.Background(), h, []any{cfg(dir), speech(3, 1, "あ")}); err != nil {
 		t.Fatal(err)
 	}
 	deadline := time.Now().Add(3 * time.Second)
@@ -432,7 +437,7 @@ func TestSpeakTellsTheLineRead(t *testing.T) {
 		return nil
 	})
 	h := &fakeHost{reading: make(chan string, 10)}
-	if _, err := p.Handlers()["speak"](context.Background(), h, []any{withDict(cfg(dir), dict), int64(3), lines("", "Goda", "", "です"), int64(7)}); err != nil {
+	if _, err := p.Handlers()["speak"](context.Background(), h, []any{withDict(cfg(dir), dict), speech(3, 7, "", "Goda", "", "です")}); err != nil {
 		t.Fatal(err)
 	}
 	for _, want := range []string{"7:1", "7:3", "7:-1"} {
@@ -457,7 +462,7 @@ func TestStoppedSpeechEnds(t *testing.T) {
 		return ctx.Err()
 	})
 	h := &fakeHost{reading: make(chan string, 10)}
-	if _, err := p.Handlers()["speak"](context.Background(), h, []any{cfg(dir), int64(3), lines("一", "二"), int64(1)}); err != nil {
+	if _, err := p.Handlers()["speak"](context.Background(), h, []any{cfg(dir), speech(3, 1, "一", "二")}); err != nil {
 		t.Fatal(err)
 	}
 	if got := <-h.reading; got != "1:0" {
@@ -473,5 +478,31 @@ func TestStoppedSpeechEnds(t *testing.T) {
 		}
 	case <-time.After(3 * time.Second):
 		t.Fatal("the end was not told")
+	}
+}
+
+func TestSpeakShapesMarkdown(t *testing.T) {
+	dir := downloaderDir(t)
+	played := make(chan string, 10)
+	p, _ := newPlugin(t, func(_ context.Context, _ audio.Format, pcm io.Reader) error {
+		b, _ := io.ReadAll(pcm)
+		played <- string(b)
+		return nil
+	})
+	h := &fakeHost{reading: make(chan string, 10)}
+	sp := speech(3, 1, "# 見出し", "```", "コード", "```", "**本文**")
+	sp["mode"] = "markdown"
+	if _, err := p.Handlers()["speak"](context.Background(), h, []any{cfg(dir), sp}); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"1:0", "1:4", "1:-1"} {
+		if got := <-h.reading; got != want {
+			t.Errorf("reading %s, want %s", got, want)
+		}
+	}
+	for _, want := range []string{"見出し", "本文"} {
+		if got := <-played; got != want {
+			t.Errorf("played %q, want %q", got, want)
+		}
 	}
 }
