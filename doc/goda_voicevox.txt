@@ -1,0 +1,151 @@
+*goda_voicevox.txt*	Read text aloud with VOICEVOX CORE
+
+CONTENTS                                              *goda-voicevox-contents*
+
+Introduction		|goda-voicevox-introduction|
+Install			|goda-voicevox-install|
+Commands		|goda-voicevox-commands|
+Mappings		|goda-voicevox-mappings|
+Functions		|goda-voicevox-functions|
+Variables		|goda-voicevox-variables|
+Terms			|goda-voicevox-terms|
+
+==============================================================================
+INTRODUCTION                                      *goda-voicevox-introduction*
+                                                               *goda-voicevox*
+
+goda-voicevox.vim reads text aloud with VOICEVOX CORE, loaded into a Go
+binary through goda.vim.  No VOICEVOX ENGINE server runs.
+
+The text is made and played in the background: Vim does not wait for it.
+Every line is read in turn, and the first is heard while the next ones are
+made.  With VOICEVOX CORE 0.17.1 or later and a voice model of VVM format 2, a
+line starts before it is made whole.  A new reading stops the one before it.
+
+A voice model is loaded when one of its styles is used first.  The errors of
+the background are shown as messages.
+
+==============================================================================
+INSTALL                                                *goda-voicevox-install*
+
+It needs Vim 9.1 or later with |+job| and |+channel| or Neovim 0.11 or later,
+goda.vim 0.14 or later, and Go 1.26 or later to build the binary.
+
+VOICEVOX CORE 0.16 or 0.17 comes with its downloader, which also gets its
+ONNX Runtime, the Open JTalk dictionary and the voice models:
+
+https://github.com/VOICEVOX/voicevox_core/blob/main/docs/guide/user/downloader.md
+
+Set |g:goda_voicevox#dir| to the output directory of the downloader, and
+build the binary with |:GodaVoicevoxBuild|, again after every update.
+
+==============================================================================
+COMMANDS                                              *goda-voicevox-commands*
+
+:[range]GodaVoicevoxSpeak [text]                          *:GodaVoicevoxSpeak*
+		Read [text] aloud, or the lines of [range] (the current line
+		by default).  The text may have a "|": the command cannot be
+		followed by another one.
+
+:GodaVoicevoxStop                                          *:GodaVoicevoxStop*
+		Stop reading, the lines not read yet included.  The files of
+		|:GodaVoicevoxSave| are still written.
+
+:[range]GodaVoicevoxSave {file}                            *:GodaVoicevoxSave*
+		Write the lines of [range] (the current line by default) read
+		aloud to the WAV file {file}, in the background.  A message
+		says when it is written.
+
+:GodaVoicevoxSpeaker [style]                            *:GodaVoicevoxSpeaker*
+		Set |g:goda_voicevox#style_id| to [style]: an ID, or a label
+		as "ずんだもん（ノーマル）" (completed).  Without [style],
+		choose from the list of the talk styles of the voice models.
+
+:GodaVoicevoxBuild                                        *:GodaVoicevoxBuild*
+		Build the binary.
+
+==============================================================================
+MAPPINGS                                              *goda-voicevox-mappings*
+
+<Plug>(goda-voicevox-speak)                      *<Plug>(goda-voicevox-speak)*
+		Normal mode: read the current line aloud.
+		Visual mode: read the selected characters aloud.
+<Plug>(goda-voicevox-stop)                        *<Plug>(goda-voicevox-stop)*
+		Normal mode: as |:GodaVoicevoxStop|.
+>
+	nmap <Leader>v <Plug>(goda-voicevox-speak)
+	xmap <Leader>v <Plug>(goda-voicevox-speak)
+	nmap <Leader>V <Plug>(goda-voicevox-stop)
+<
+==============================================================================
+FUNCTIONS                                            *goda-voicevox-functions*
+
+goda_voicevox#speak({first}, {last} [, {text}])        *goda_voicevox#speak()*
+		Read the lines {first} to {last} of the current buffer aloud,
+		or {text}, a |String| or a |List| of lines, when it is given.
+
+goda_voicevox#speak_visual()                   *goda_voicevox#speak_visual()*
+		Read the Visual selection aloud.  Call it in Visual mode, from
+		a |<Cmd>| mapping.
+
+goda_voicevox#stop()                                    *goda_voicevox#stop()*
+		As |:GodaVoicevoxStop|.
+
+goda_voicevox#save({first}, {last}, {file})             *goda_voicevox#save()*
+		As |:GodaVoicevoxSave|.
+
+goda_voicevox#speakers()                            *goda_voicevox#speakers()*
+		The talk styles of the voice models: a |List| of
+		{"id": ID, "label": "ずんだもん（ノーマル）"}, by ID.
+
+goda_voicevox#set_speaker([{style}])             *goda_voicevox#set_speaker()*
+		As |:GodaVoicevoxSpeaker|.
+
+goda_voicevox#build()                                  *goda_voicevox#build()*
+		As |:GodaVoicevoxBuild|.
+
+==============================================================================
+VARIABLES                                            *goda-voicevox-variables*
+
+g:goda_voicevox#dir                                      *g:goda_voicevox#dir*
+		The output directory of the VOICEVOX CORE downloader.  The
+		files below are found in it unless they are set.
+
+g:goda_voicevox#core_path                          *g:goda_voicevox#core_path*
+		The library of the C API of VOICEVOX CORE
+		(voicevox_core.dll, libvoicevox_core.so or .dylib).
+
+g:goda_voicevox#onnxruntime_path            *g:goda_voicevox#onnxruntime_path*
+		The library of ONNX Runtime (voicevox_onnxruntime.dll ...).
+
+g:goda_voicevox#dict_dir                            *g:goda_voicevox#dict_dir*
+		The directory of the Open JTalk dictionary
+		(open_jtalk_dic_utf_8-1.11).
+
+g:goda_voicevox#models_dir                        *g:goda_voicevox#models_dir*
+		The directory of the voice models (*.vvm).
+		Default: "models/vvms" of |g:goda_voicevox#dir|, or "models".
+
+g:goda_voicevox#style_id                            *g:goda_voicevox#style_id*
+		The ID of the style that reads.  |:GodaVoicevoxSpeaker| sets
+		it.
+		Default: 3 (ずんだもん（ノーマル）)
+
+g:goda_voicevox#binary                                *g:goda_voicevox#binary*
+		A binary you build yourself: it is not built.
+		Default: goda-voicevox in the cache directory of goda.vim
+
+The files of VOICEVOX CORE are loaded once in the binary: after they are
+changed, restart it with: >
+	:call goda#stop('voicevox')
+<
+==============================================================================
+TERMS                                                    *goda-voicevox-terms*
+
+goda-voicevox.vim is MIT, and so are VOICEVOX CORE and its ONNX Runtime, but
+every voice model has terms of its own: see the README of the models the
+downloader got.  Most of them want a credit such as "VOICEVOX:ずんだもん"
+where you publish what they read.
+
+==============================================================================
+vim:tw=78:ts=8:ft=help:norl:noet:fen:
