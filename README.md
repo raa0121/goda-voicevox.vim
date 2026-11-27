@@ -36,6 +36,22 @@ repo = 'raa0121/goda-voicevox.vim'
 depends = 'goda.vim'
 ```
 
+To load it lazily, load it on its commands and mappings:
+
+```toml
+[[plugins]]
+repo = 'raa0121/goda-voicevox.vim'
+depends = 'goda.vim'
+on_cmd = ['GodaVoicevoxSpeak', 'GodaVoicevoxSpeakBuffer', 'GodaVoicevoxStop', 'GodaVoicevoxSave', 'GodaVoicevoxSpeaker', 'GodaVoicevoxBuild']
+on_map = {nx = '<Plug>(goda-voicevox-speak)', n = ['<Plug>(goda-voicevox-speak-buffer)', '<Plug>(goda-voicevox-stop)']}
+```
+
+and on its functions: `goda_voicevox#say()` called from an autocmd before the
+plugin is loaded is not found otherwise. goda-pm.vim (with goda-pm-ext-lazy),
+dpp.vim and dein.vim load a lazy plugin on the functions of its name
+(`goda_voicevox#`) by themselves; with another plugin manager, make it load
+the plugin on them too.
+
 Get VOICEVOX CORE with the downloader (it asks you to accept the terms of
 the voice models):
 
@@ -92,6 +108,15 @@ script can be read, or saved into one WAV file:
 ```
 ずんだもん「こんにちは、なのだ」
 四国めたん（あまあま）「やっほー」
+```
+
+Tell of an event:
+
+```vim
+autocmd QuickFixCmdPost make call goda_voicevox#say(
+      \ empty(getqflist()) ? 'ビルド完了なのだ' : 'エラーがあるのだ')
+" Read it after what is being read, instead of stopping it.
+let g:goda_voicevox#say_queue = 1
 ```
 
 See `:help goda-voicevox` for the options.

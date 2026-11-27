@@ -525,3 +525,99 @@ func TestSpeakScript(t *testing.T) {
 		t.Errorf("styles %v, texts %q", e.styles, e.texts)
 	}
 }
+
+func TestSpeakQueue(t *testing.T) {
+	dir := downloaderDir(t)
+	started := make(chan string, 10)
+	release := make(chan struct{})
+	p, _ := newPlugin(t, func(ctx context.Context, _ audio.Format, pcm io.Reader) error {
+		b, _ := io.ReadAll(pcm)
+		started <- string(b)
+		if string(b) == "長い" {
+			select {
+			case <-release:
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+		}
+		return nil
+	})
+	h := &fakeHost{reading: make(chan string, 20)}
+	speak := p.Handlers()["speak"]
+	queued := func(id int, text ...string) map[string]any {
+		sp := speech(3, id, text...)
+		sp["queue"] = true
+		return sp
+	}
+	if _, err := speak(context.Background(), h, []any{cfg(dir), speech(3, 1, "長い")}); err != nil {
+		t.Fatal(err)
+	}
+	if got := <-started; got != "長い" {
+		t.Fatalf("started %q", got)
+	}
+	// Queued speeches wait for the one being read, in their order.
+	for i, text := range []string{"二", "三", "四"} {
+		if _, err := speak(context.Background(), h, []any{cfg(dir), queued(i+2, text)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	close(release)
+	for _, want := range []string{"二", "三", "四"} {
+		select {
+		case got := <-started:
+			if got != want {
+				t.Errorf("played %q, want %q", got, want)
+			}
+		case <-time.After(3 * time.Second):
+			t.Fatalf("%q was not played", want)
+		}
+	}
+}
+
+// A speech that is not queued stops those waiting too.
+func TestSpeakStopsTheQueued(t *testing.T) {
+	dir := downloaderDir(t)
+	started := make(chan string, 10)
+	p, _ := newPlugin(t, func(ctx context.Context, _ audio.Format, pcm io.Reader) error {
+		b, _ := io.ReadAll(pcm)
+		started <- string(b)
+		if string(b) == "長い" {
+			<-ctx.Done()
+			return ctx.Err()
+		}
+		return nil
+	})
+	h := &fakeHost{reading: make(chan string, 20)}
+	speak := p.Handlers()["speak"]
+	if _, err := speak(context.Background(), h, []any{cfg(dir), speech(3, 1, "長い")}); err != nil {
+		t.Fatal(err)
+	}
+	<-started
+	sp := speech(3, 2, "待つ")
+	sp["queue"] = true
+	if _, err := speak(context.Background(), h, []any{cfg(dir), sp}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := speak(context.Background(), h, []any{cfg(dir), speech(3, 3, "次")}); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case got := <-started:
+		if got != "次" {
+			t.Errorf("played %q, want 次", got)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("the next speech did not start")
+	}
+	ended := map[string]bool{}
+	for len(ended) < 3 {
+		select {
+		case r := <-h.reading:
+			if strings.HasSuffix(r, ":-1") {
+				ended[r] = true
+			}
+		case <-time.After(3 * time.Second):
+			t.Fatalf("ended: %v", ended)
+		}
+	}
+}

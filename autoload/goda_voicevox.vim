@@ -8,10 +8,10 @@ let s:goda = goda#configured#new('voicevox',
       \ extend(#{status: v:false, dir: expand('<sfile>:p:h:h')}, s:version))
 call s:goda.register()
 
-" The speech being read: its ID, and where its lines are in which buffer
-" (top is 0 when the text is not of a buffer). The IDs of the binary's
-" notifications tell those of an earlier speech apart.
-let s:speech = #{id: 0, bufnr: 0, top: 0}
+" The speeches being read or waiting, by their IDs: where their lines are
+" in which buffer (top is 0 when the text is not of a buffer).  The IDs of
+" the binary's notifications tell the speeches apart.
+let s:speeches = {}
 let s:last_id = 0
 
 let s:prop = 'goda_voicevox_reading'
@@ -57,7 +57,7 @@ endfunction
 
 " Stop reading.  The binary is not started for it: then nothing is read.
 function! goda_voicevox#stop() abort
-  call s:end_speech()
+  call s:end_speeches()
   if goda#is_running('voicevox')
     call s:request_raw('stop')
   endif
@@ -74,6 +74,30 @@ function! goda_voicevox#save(first, last, path) abort
   call s:request('save',
         \ #{style: s:style_id(), lines: lines, id: 0, mode: mode, first: a:first},
         \ path)
+endfunction
+
+" Read {text}, a String or a List of lines, aloud: for a notification.
+" {opts}: "style", an ID or a label of goda_voicevox#speakers(); "queue",
+" read it after what is being read instead of stopping it (default:
+" g:goda_voicevox#say_queue).
+function! goda_voicevox#say(text, opts = {}) abort
+  let style = get(a:opts, 'style', s:style_id())
+  if type(style) == v:t_string && style !~# '^\d\+$'
+    try
+      let found = filter(goda_voicevox#speakers(), {_, s -> s.label ==# style})
+    catch
+      call s:error(v:exception)
+      return
+    endtry
+    if empty(found)
+      call s:error('no talk style ' . style . ' (see :GodaVoicevoxSpeaker)')
+      return
+    endif
+    let style = found[0].id
+  endif
+  let lines = type(a:text) == v:t_list ? a:text : split(a:text, "\n")
+  call s:speak(lines, 0, 'plain', #{style: str2nr(style),
+        \ queue: get(a:opts, 'queue', get(g:, 'goda_voicevox#say_queue', 0))})
 endfunction
 
 " The talk styles of the voice models: [{id, label}].
@@ -129,29 +153,30 @@ endfunction
 " redrawn: the highlight would show only at the next redraw, as when the
 " cursor moves.
 function! goda_voicevox#_reading(id, index) abort
-  if a:id != s:speech.id
+  if !has_key(s:speeches, a:id)
     return
   endif
-  call s:reading(a:index)
+  call s:reading(a:id, a:index)
   redraw
 endfunction
 
-function! s:reading(index) abort
+function! s:reading(id, index) abort
+  let speech = s:speeches[a:id]
   if a:index < 0
-    call s:end_speech()
+    call s:end_speech(a:id)
     return
   endif
-  call s:clear_highlight(s:speech.bufnr)
-  if s:speech.top == 0 || !bufloaded(s:speech.bufnr)
+  if speech.top == 0 || !bufloaded(speech.bufnr)
     return
   endif
-  let lnum = s:speech.top + a:index
-  if lnum > getbufinfo(s:speech.bufnr)[0].linecount
+  call s:clear_highlight(speech.bufnr)
+  let lnum = speech.top + a:index
+  if lnum > getbufinfo(speech.bufnr)[0].linecount
     return
   endif
-  call s:highlight(s:speech.bufnr, lnum)
+  call s:highlight(speech.bufnr, lnum)
   if get(g:, 'goda_voicevox#follow', 0)
-    call s:follow(s:speech.bufnr, lnum)
+    call s:follow(speech.bufnr, lnum)
   endif
 endfunction
 
@@ -169,15 +194,19 @@ endfunction
 " Internal
 
 " The notifications of the binary may come before goda#request() returns:
-" s:speech is set before it.
-function! s:speak(lines, top, mode) abort
-  call s:end_speech()
+" s:speeches is set before it.
+function! s:speak(lines, top, mode, opts = {}) abort
+  let queue = get(a:opts, 'queue', v:false) ? v:true : v:false
+  if !queue
+    call s:end_speeches()
+  endif
   let s:last_id += 1
-  let s:speech = #{id: s:last_id, bufnr: bufnr('%'), top: a:top}
-  let speech = #{style: s:style_id(), lines: a:lines, id: s:speech.id,
-        \ mode: a:mode, first: a:top}
+  let id = s:last_id
+  let s:speeches[id] = #{bufnr: bufnr('%'), top: a:top}
+  let speech = #{style: get(a:opts, 'style', s:style_id()), lines: a:lines,
+        \ id: id, mode: a:mode, first: a:top, queue: queue}
   if !s:request('speak', speech)
-    call s:end_speech()
+    call s:end_speech(id)
   endif
 endfunction
 
@@ -257,9 +286,17 @@ function! s:is_comment(lnum, col) abort
         \ || synIDattr(synIDtrans(id), 'name') =~# '^\%(Comment\|Todo\|SpecialComment\)$'
 endfunction
 
-function! s:end_speech() abort
-  call s:clear_highlight(s:speech.bufnr)
-  let s:speech = #{id: 0, bufnr: 0, top: 0}
+function! s:end_speech(id) abort
+  let speech = remove(s:speeches, a:id)
+  if speech.top > 0
+    call s:clear_highlight(speech.bufnr)
+  endif
+endfunction
+
+function! s:end_speeches() abort
+  for id in keys(s:speeches)
+    call s:end_speech(id)
+  endfor
 endfunction
 
 " Text properties and extmarks are of the buffer, and move with its lines

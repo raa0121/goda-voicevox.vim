@@ -103,8 +103,24 @@ goda_voicevox#speak_visual()                   *goda_voicevox#speak_visual()*
 		Read the Visual selection aloud.  Call it in Visual mode, from
 		a |<Cmd>| mapping.
 
+goda_voicevox#say({text} [, {opts}])                     *goda_voicevox#say()*
+		Read {text}, a |String| or a |List| of lines, aloud: to tell
+		of an event, from an |autocmd|.  {text} is read as it is (see
+		|goda-voicevox-shape|), but with the dictionary and the
+		speakers of a script.  {opts} is a |Dictionary|:
+		  style		The style that reads: an ID, or a label as
+				"ずんだもん（ノーマル）".
+				Default: |g:goda_voicevox#style_id|
+		  queue		When it is 1, {text} is read after what is
+				being read, instead of stopping it.
+				Default: |g:goda_voicevox#say_queue|
+>
+	autocmd QuickFixCmdPost make call goda_voicevox#say(
+	      \ empty(getqflist()) ? 'ビルド完了なのだ' : 'エラーがあるのだ')
+<
 goda_voicevox#stop()                                    *goda_voicevox#stop()*
-		As |:GodaVoicevoxStop|.
+		As |:GodaVoicevoxStop|.  It stops the texts of
+		|goda_voicevox#say()| waiting to be read too.
 
 goda_voicevox#save({first}, {last}, {file})             *goda_voicevox#save()*
 		As |:GodaVoicevoxSave|.
@@ -155,6 +171,12 @@ g:goda_voicevox#follow                                *g:goda_voicevox#follow*
 		When it is 1, the cursor follows the line being heard, in the
 		windows of the buffer.  The cursor of the current window is
 		not moved out of Normal mode.
+		Default: 0
+
+g:goda_voicevox#say_queue                          *g:goda_voicevox#say_queue*
+		When it is 1, |goda_voicevox#say()| reads its text after what
+		is being read; when it is 0, it stops what is being read, as
+		the other readings do.
 		Default: 0
 
 g:goda_voicevox#shape                                  *g:goda_voicevox#shape*

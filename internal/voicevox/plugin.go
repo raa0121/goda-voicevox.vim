@@ -38,15 +38,21 @@ type Plugin struct {
 	cancel context.CancelFunc
 	wg     sync.WaitGroup
 
-	// job runs one job at a time, and guards the engine: VOICEVOX CORE and
-	// the audio device are used by one job at a time.
+	// job is held by the job that runs, and guards the engine: VOICEVOX
+	// CORE and the audio device are used by one job at a time.
 	job         sync.Mutex
 	engine      synthesizer
 	enginePaths Paths
 
-	mu         sync.Mutex
-	styles     map[string][]Style
-	stopSpeech context.CancelFunc
+	mu     sync.Mutex
+	styles map[string][]Style
+	// speeches stop the speeches being read or waiting in the queue.
+	speeches   map[uint64]context.CancelFunc
+	lastSpeech uint64
+	// queue are the jobs waiting, run in turn by one goroutine: a
+	// sync.Mutex does not keep the order of those that wait for it.
+	queue   []func()
+	working bool
 }
 
 func New() *Plugin {
@@ -58,6 +64,7 @@ func New() *Plugin {
 		base:       base,
 		cancel:     cancel,
 		styles:     map[string][]Style{},
+		speeches:   map[uint64]context.CancelFunc{},
 	}
 }
 
@@ -68,8 +75,9 @@ func (p *Plugin) ScriptVersion() int { return ScriptVersion }
 func (p *Plugin) Handlers() map[string]sdk.Handler {
 	return map[string]sdk.Handler{
 		// speak(config, speech): reads speech.lines aloud, after stopping
-		// what is being read. It returns once the job is started; the
-		// errors of the job are told by goda_voicevox#_message().
+		// what is being read, or after it with speech.queue. It returns
+		// once the job is started; the errors of the job are told by
+		// goda_voicevox#_message().
 		// goda_voicevox#_reading(speech.id, index) is called as the line of
 		// index starts to be heard, and with an index of -1 once the job
 		// ends.
@@ -79,8 +87,8 @@ func (p *Plugin) Handlers() map[string]sdk.Handler {
 		"save": p.save,
 		// speakers(config) -> [{id, label}]: the talk styles of the models.
 		"speakers": p.speakers,
-		// stop(): stops what speak is reading. The files of save are still
-		// written.
+		// stop(): stops what speak is reading, and the speeches waiting.
+		// The files of save are still written.
 		"stop": p.stop,
 	}
 }
@@ -88,11 +96,16 @@ func (p *Plugin) Handlers() map[string]sdk.Handler {
 func (p *Plugin) stop(context.Context, sdk.Host, []any) (any, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if p.stopSpeech != nil {
-		p.stopSpeech()
-		p.stopSpeech = nil
-	}
+	p.stopSpeeches()
 	return nil, nil
+}
+
+// stopSpeeches is called with p.mu held.
+func (p *Plugin) stopSpeeches() {
+	for k, stop := range p.speeches {
+		stop()
+		delete(p.speeches, k)
+	}
 }
 
 func (p *Plugin) Close(ctx context.Context) error {
@@ -127,6 +140,9 @@ type Speech struct {
 	Mode string `json:"mode"`
 	// First is the number of the first line in its buffer, or 0.
 	First int `json:"first"`
+	// Queue reads the speech after those being read, instead of stopping
+	// them.
+	Queue bool `json:"queue"`
 }
 
 func (p *Plugin) speak(_ context.Context, h sdk.Host, params []any) (any, error) {
@@ -142,11 +158,13 @@ func (p *Plugin) speak(_ context.Context, h sdk.Host, params []any) (any, error)
 	}
 
 	p.mu.Lock()
-	if p.stopSpeech != nil {
-		p.stopSpeech()
+	if !sp.Queue {
+		p.stopSpeeches()
 	}
 	ctx, stop := context.WithCancel(p.base)
-	p.stopSpeech = stop
+	p.lastSpeech++
+	key := p.lastSpeech
+	p.speeches[key] = stop
 	p.mu.Unlock()
 
 	p.start(ctx, h, r.paths, func(ctx context.Context, e synthesizer) error {
@@ -159,7 +177,13 @@ func (p *Plugin) speak(_ context.Context, h sdk.Host, params []any) (any, error)
 			}
 		}
 		return nil
-	}, func() { p.notifyReading(h, id, -1) })
+	}, func() {
+		p.mu.Lock()
+		delete(p.speeches, key)
+		p.mu.Unlock()
+		stop()
+		p.notifyReading(h, id, -1)
+	})
 	return nil, nil
 }
 
@@ -342,7 +366,7 @@ func (p *Plugin) stylesOf(models string) ([]Style, error) {
 // it is not nil, is called once the job ends, run or not.
 func (p *Plugin) start(ctx context.Context, h sdk.Host, paths Paths, job func(context.Context, synthesizer) error, done func()) {
 	p.wg.Add(1)
-	go func() {
+	run := func() {
 		defer p.wg.Done()
 		p.job.Lock()
 		defer p.job.Unlock()
@@ -359,7 +383,30 @@ func (p *Plugin) start(ctx context.Context, h sdk.Host, paths Paths, job func(co
 		if err != nil && !errors.Is(err, context.Canceled) {
 			p.message(h, "error", err.Error())
 		}
-	}()
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.queue = append(p.queue, run)
+	if !p.working {
+		p.working = true
+		go p.work()
+	}
+}
+
+func (p *Plugin) work() {
+	for {
+		p.mu.Lock()
+		if len(p.queue) == 0 {
+			p.working = false
+			p.mu.Unlock()
+			return
+		}
+		run := p.queue[0]
+		p.queue[0] = nil
+		p.queue = p.queue[1:]
+		p.mu.Unlock()
+		run()
+	}
 }
 
 // engineFor is called with p.job held. VOICEVOX CORE cannot be unloaded from
