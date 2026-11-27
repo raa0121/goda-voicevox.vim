@@ -24,6 +24,8 @@ type Config struct {
 	Dict string `json:"dict"`
 	// Models is the directory of the voice models (*.vvm).
 	Models string `json:"models"`
+	// Dictionary are the files of the readings of words; see Dictionary.
+	Dictionary []string `json:"dictionary"`
 }
 
 // Paths are the files VOICEVOX CORE needs.

@@ -8,6 +8,7 @@ Commands		|goda-voicevox-commands|
 Mappings		|goda-voicevox-mappings|
 Functions		|goda-voicevox-functions|
 Variables		|goda-voicevox-variables|
+Dictionary		|goda-voicevox-dictionary|
 Terms			|goda-voicevox-terms|
 
 ==============================================================================
@@ -21,6 +22,9 @@ The text is made and played in the background: Vim does not wait for it.
 Every line is read in turn, and the first is heard while the next ones are
 made.  With VOICEVOX CORE 0.17.1 or later and a voice model of VVM format 2, a
 line starts before it is made whole.  A new reading stops the one before it.
+
+The readings of words such as "Vim" can be given in a dictionary, see
+|goda-voicevox-dictionary|.
 
 A voice model is loaded when one of its styles is used first.  The errors of
 the background are shown as messages.
@@ -131,6 +135,11 @@ g:goda_voicevox#style_id                            *g:goda_voicevox#style_id*
 		it.
 		Default: 3 (ずんだもん（ノーマル）)
 
+g:goda_voicevox#dictionary                        *g:goda_voicevox#dictionary*
+		A dictionary file, or a |List| of them: see
+		|goda-voicevox-dictionary|.
+		Default: none
+
 g:goda_voicevox#binary                                *g:goda_voicevox#binary*
 		A binary you build yourself: it is not built.
 		Default: goda-voicevox in the cache directory of goda.vim
@@ -139,6 +148,33 @@ The files of VOICEVOX CORE are loaded once in the binary: after they are
 changed, restart it with: >
 	:call goda#stop('voicevox')
 <
+==============================================================================
+DICTIONARY                                          *goda-voicevox-dictionary*
+
+Open JTalk reads most English words letter by letter: "Vim" is
+"ブイアイエム".  A dictionary file gives the readings: a word and its reading
+on each line, split by a tab.  Empty lines and lines that begin with "#" are
+skipped.  The file is UTF-8. >
+	# word	reading
+	Vim	ヴィム
+	goda	ゴーダ
+	Visual Studio Code	ブイエスコード
+<
+Set |g:goda_voicevox#dictionary| to it: >
+	let g:goda_voicevox#dictionary = '~/.config/goda-voicevox/dict.tsv'
+<
+
+The words are replaced before the text is read, and in the files of
+|:GodaVoicevoxSave|:
+- A word is matched whatever its case: "Vim" is also "vim" and "VIM".
+- A word that begins or ends with a letter, digit or "_" of ASCII is matched
+  only where no such character is next to it: "vim" is not found in "Neovim"
+  or "vim_foo", but is in "Vimで".
+- Where several words match, the longest is taken.
+- A word of a later file replaces the same word of an earlier one.
+
+The files are read again at every reading: an edit is used at once.
+
 ==============================================================================
 TERMS                                                    *goda-voicevox-terms*
 

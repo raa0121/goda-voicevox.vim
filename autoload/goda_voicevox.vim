@@ -126,6 +126,7 @@ function! s:config() abort
         \ onnxruntime: s:path('goda_voicevox#onnxruntime_path'),
         \ dict: s:path('goda_voicevox#dict_dir'),
         \ models: s:path('goda_voicevox#models_dir'),
+        \ dictionary: s:paths('goda_voicevox#dictionary'),
         \ }
 endfunction
 
@@ -137,6 +138,14 @@ endfunction
 function! s:path(name) abort
   let path = get(g:, a:name, '')
   return empty(path) ? '' : s:native(fnamemodify(expand(path), ':p'))
+endfunction
+
+" A String or a List of paths.
+function! s:paths(name) abort
+  let paths = get(g:, a:name, [])
+  let paths = type(paths) == v:t_list ? paths : [paths]
+  return map(filter(copy(paths), {_, p -> !empty(p)}),
+        \ {_, p -> s:native(fnamemodify(expand(p), ':p'))})
 endfunction
 
 " The binary is a native Windows program under MSYS2 and Cygwin, where Vim

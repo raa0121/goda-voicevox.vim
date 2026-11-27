@@ -120,11 +120,7 @@ func (p *Plugin) speak(_ context.Context, h sdk.Host, params []any) (any, error)
 	if err := sdk.DecodeArgs(params, &c, &id, &lines); err != nil {
 		return nil, err
 	}
-	texts := Texts(lines)
-	if len(texts) == 0 {
-		return nil, errors.New("goda-voicevox: no text to read")
-	}
-	paths, style, err := p.prepare(c, id)
+	r, err := p.prepare(c, id, lines)
 	if err != nil {
 		return nil, err
 	}
@@ -138,16 +134,16 @@ func (p *Plugin) speak(_ context.Context, h sdk.Host, params []any) (any, error)
 	p.mu.Unlock()
 
 	p.start(ctx, h, func(ctx context.Context, e synthesizer) error {
-		for _, t := range texts {
+		for _, t := range r.texts {
 			if err := ctx.Err(); err != nil {
 				return err
 			}
-			if err := p.speakOne(ctx, e, t, style); err != nil {
+			if err := p.speakOne(ctx, e, t, r.style); err != nil {
 				return err
 			}
 		}
 		return nil
-	}, paths)
+	}, r.paths)
 	return nil, nil
 }
 
@@ -172,19 +168,15 @@ func (p *Plugin) save(_ context.Context, h sdk.Host, params []any) (any, error) 
 	if err := sdk.DecodeArgs(params, &c, &id, &lines, &path); err != nil {
 		return nil, err
 	}
-	texts := Texts(lines)
-	if len(texts) == 0 {
-		return nil, errors.New("goda-voicevox: no text to read")
-	}
 	if path == "" {
 		return nil, errors.New("goda-voicevox: no file name")
 	}
-	paths, style, err := p.prepare(c, id)
+	r, err := p.prepare(c, id, lines)
 	if err != nil {
 		return nil, err
 	}
 	p.start(p.base, h, func(ctx context.Context, e synthesizer) error {
-		f, pcm, err := synthesizeAll(ctx, e, texts, style)
+		f, pcm, err := synthesizeAll(ctx, e, r.texts, r.style)
 		if err != nil {
 			return err
 		}
@@ -193,7 +185,7 @@ func (p *Plugin) save(_ context.Context, h sdk.Host, params []any) (any, error) 
 		}
 		p.message(h, "info", "wrote "+path)
 		return nil
-	}, paths)
+	}, r.paths)
 	return nil, nil
 }
 
@@ -275,23 +267,39 @@ func (p *Plugin) speakers(_ context.Context, _ sdk.Host, params []any) (any, err
 	return sdk.Generic(items)
 }
 
+// request is what a job of speak or save needs.
+type request struct {
+	paths Paths
+	style Style
+	texts []string
+}
+
 // prepare checks a request before its job starts, so that its errors are
-// those of the request.
-func (p *Plugin) prepare(c Config, id uint32) (Paths, Style, error) {
+// those of the request. The dictionary is read again every time, so that an
+// edit of it is used at once.
+func (p *Plugin) prepare(c Config, id uint32, lines []string) (request, error) {
+	dict, err := LoadDictionary(c.Dictionary)
+	if err != nil {
+		return request{}, fmt.Errorf("goda-voicevox: %w", err)
+	}
+	texts := Texts(lines, dict)
+	if len(texts) == 0 {
+		return request{}, errors.New("goda-voicevox: no text to read")
+	}
 	paths, err := Resolve(c)
 	if err != nil {
-		return Paths{}, Style{}, fmt.Errorf("goda-voicevox: %w", err)
+		return request{}, fmt.Errorf("goda-voicevox: %w", err)
 	}
 	styles, err := p.stylesOf(paths.Models)
 	if err != nil {
-		return Paths{}, Style{}, fmt.Errorf("goda-voicevox: %w", err)
+		return request{}, fmt.Errorf("goda-voicevox: %w", err)
 	}
 	for _, s := range styles {
 		if s.ID == id {
-			return paths, s, nil
+			return request{paths: paths, style: s, texts: texts}, nil
 		}
 	}
-	return Paths{}, Style{}, fmt.Errorf("goda-voicevox: no talk style %d in %s (see :GodaVoicevoxSpeaker)", id, paths.Models)
+	return request{}, fmt.Errorf("goda-voicevox: no talk style %d in %s (see :GodaVoicevoxSpeaker)", id, paths.Models)
 }
 
 func (p *Plugin) stylesOf(models string) ([]Style, error) {
@@ -355,12 +363,13 @@ func (p *Plugin) message(h sdk.Host, kind, msg string) {
 	_ = h.Notify(p.base, "goda_voicevox#_message", kind, msg)
 }
 
-// Texts are the lines that have something to read, trimmed: VOICEVOX CORE
-// reads one at a time, so the first is heard before the next is made.
-func Texts(lines []string) []string {
+// Texts are the lines that have something to read, with the words of dict
+// replaced and trimmed: VOICEVOX CORE reads one at a time, so the first is
+// heard before the next is made.
+func Texts(lines []string, dict *Dictionary) []string {
 	var texts []string
 	for _, l := range lines {
-		if t := strings.TrimSpace(l); t != "" {
+		if t := strings.TrimSpace(dict.Replace(l)); t != "" {
 			texts = append(texts, t)
 		}
 	}

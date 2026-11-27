@@ -11,6 +11,7 @@ Built on [goda.vim](https://github.com/Shougo/goda.vim), with
   first line is heard while the next ones are made (streamed with VOICEVOX
   CORE 0.17.1 or later).
 - A voice model is loaded when one of its styles is used first.
+- A dictionary gives the readings of words such as "Vim".
 
 ## Requirements
 
@@ -66,6 +67,18 @@ nmap <Leader>V <Plug>(goda-voicevox-stop)
 ```
 
 A new reading stops the one before it.
+
+Open JTalk reads most English words letter by letter. Give their readings in
+a dictionary file, a word and its reading split by a tab on each line:
+
+```
+Vim	ヴィム
+goda	ゴーダ
+```
+
+```vim
+let g:goda_voicevox#dictionary = '~/.config/goda-voicevox/dict.tsv'
+```
 
 See `:help goda-voicevox` for the options.
 

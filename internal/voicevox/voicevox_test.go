@@ -128,8 +128,9 @@ func TestLoadStyles(t *testing.T) {
 }
 
 func TestTexts(t *testing.T) {
-	got := Texts([]string{"  こんにちは ", "", " \t", "なのだ"})
-	if strings.Join(got, "|") != "こんにちは|なのだ" {
+	dict := newDictionary(map[string]string{"vim": "ヴィム", "消える": ""})
+	got := Texts([]string{"  こんにちは ", "", " \t", "Vimなのだ", " 消える "}, dict)
+	if strings.Join(got, "|") != "こんにちは|ヴィムなのだ" {
 		t.Errorf("texts = %q", got)
 	}
 }
@@ -208,6 +209,11 @@ func newPlugin(t *testing.T, play func(context.Context, audio.Format, io.Reader)
 
 // As the editor sends them: objects are map[string]any, integers int64.
 func cfg(dir string) map[string]any { return map[string]any{"dir": dir} }
+
+func withDict(c map[string]any, files ...string) map[string]any {
+	c["dictionary"] = lines(files...)
+	return c
+}
 
 func lines(s ...string) []any {
 	l := make([]any, len(s))
@@ -327,10 +333,11 @@ func TestSpeakErrors(t *testing.T) {
 	p, _ := newPlugin(t, func(context.Context, audio.Format, io.Reader) error { return nil })
 	speak := p.Handlers()["speak"]
 	for name, params := range map[string][]any{
-		"no text":    {cfg(dir), int64(3), lines(" ", "")},
-		"no style":   {cfg(dir), int64(99), lines("あ")},
-		"no dir":     {cfg(""), int64(3), lines("あ")},
-		"bad params": {cfg(dir), "3", lines("あ")},
+		"no text":       {cfg(dir), int64(3), lines(" ", "")},
+		"no style":      {cfg(dir), int64(99), lines("あ")},
+		"no dir":        {cfg(""), int64(3), lines("あ")},
+		"bad params":    {cfg(dir), "3", lines("あ")},
+		"no dictionary": {withDict(cfg(dir), filepath.Join(dir, "none.tsv")), int64(3), lines("あ")},
 	} {
 		if _, err := speak(context.Background(), &fakeHost{}, params); err == nil {
 			t.Errorf("%s: no error", name)
