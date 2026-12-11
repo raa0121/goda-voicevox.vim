@@ -31,6 +31,11 @@ type Config struct {
 	// CacheSize is the size in MiB of the WAV kept of the texts read last,
 	// to read them again without making them.
 	CacheSize int `json:"cache_size"`
+	// Params adjust how every style reads.
+	Params Params `json:"params"`
+	// SpeakerParams adjust how the styles of a speaker, or a style, read:
+	// keyed by a name of Cast, over Params.
+	SpeakerParams map[string]Params `json:"speaker_params"`
 }
 
 // Paths are the files VOICEVOX CORE needs.

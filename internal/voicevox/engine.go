@@ -46,20 +46,21 @@ func (e *engine) load(model string) error {
 	return nil
 }
 
-// synthesize returns a WAV of text read as style s, streamed when VOICEVOX
-// CORE and the model support it.
-func (e *engine) synthesize(text string, s Style, stream bool) (io.ReadCloser, error) {
+// synthesize returns a WAV of text read as style s with p, streamed when
+// VOICEVOX CORE and the model support it.
+func (e *engine) synthesize(text string, s Style, p Params, stream bool) (io.ReadCloser, error) {
 	if err := e.load(s.Model); err != nil {
 		return nil, err
 	}
+	opts := p.options()
 	if stream {
 		// It fails before 0.17.1 and with a model of VVM format 1; Tts
 		// works with both.
-		if rc, err := e.synth.TtsStream(text, nanoda.StyleId(s.ID)); err == nil {
+		if rc, err := e.synth.TtsStream(text, nanoda.StyleId(s.ID), opts...); err == nil {
 			return rc, nil
 		}
 	}
-	return e.synth.Tts(text, nanoda.StyleId(s.ID))
+	return e.synth.Tts(text, nanoda.StyleId(s.ID), opts...)
 }
 
 func (e *engine) close() { e.synth.Close() }

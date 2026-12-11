@@ -15,6 +15,8 @@ Built on [goda.vim](https://github.com/Shougo/goda.vim), with
 - A dictionary gives the readings of words such as "Vim".
 - The marks of Markdown are not read, and of code only the comments are.
 - A script is read by its speakers: `ずんだもん「こんにちは」`.
+- The speed, pitch, intonation, volume and silences of the voices can be
+  changed, for every speaker or for one.
 - A line read again is not made again: the sound of the lines read last is kept.
 
 ## Requirements
@@ -110,6 +112,19 @@ script can be read, or saved into one WAV file:
 ずんだもん「こんにちは、なのだ」
 四国めたん（あまあま）「やっほー」
 ```
+
+Change the voices, for every speaker, and for one speaker or style over it:
+
+```vim
+let g:goda_voicevox#params = #{speed: 1.2, post_phoneme: 0.3}
+let g:goda_voicevox#speaker_params = {
+      \ 'ずんだもん': #{pitch: 0.05},
+      \ 'ずんだもん（あまあま）': #{speed: 0.9},
+      \ }
+```
+
+The keys are `speed`, `pitch`, `intonation`, `volume`, `pre_phoneme` and
+`post_phoneme` (the silences before and after a line, in seconds).
 
 Tell of an event:
 

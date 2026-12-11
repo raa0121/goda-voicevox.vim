@@ -23,6 +23,11 @@ func NewCast(styles []Style) Cast {
 	return c
 }
 
+// normalizeName lets a label be written with half-width parentheses.
+func normalizeName(name string) string {
+	return strings.NewReplacer("(", "（", ")", "）").Replace(name)
+}
+
 var reLine = regexp.MustCompile(`^\s*([^「」\s]+?)\s*「(.*)$`)
 
 // Parse returns the style and the words of a line of the script. ok is
@@ -32,8 +37,7 @@ func (c Cast) Parse(line string) (s Style, words string, ok bool) {
 	if m == nil {
 		return Style{}, "", false
 	}
-	name := strings.NewReplacer("(", "（", ")", "）").Replace(m[1])
-	s, ok = c[name]
+	s, ok = c[normalizeName(m[1])]
 	if !ok {
 		return Style{}, "", false
 	}

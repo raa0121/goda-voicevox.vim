@@ -1,7 +1,7 @@
 " goda-voicevox.vim - read text aloud with VOICEVOX CORE, on goda.vim.
 
 " ScriptVersion in internal/voicevox/plugin.go.
-let s:version = #{version: 3, module: 'github.com/raa0121/goda-voicevox.vim'}
+let s:version = #{version: 4, module: 'github.com/raa0121/goda-voicevox.vim'}
 
 " The plugin builds its own directory: there is no configuration of the user.
 let s:goda = goda#configured#new('voicevox',
@@ -364,6 +364,8 @@ function! s:config() abort
         \ dictionary: s:paths('goda_voicevox#dictionary'),
         \ credit_file: get(g:, 'goda_voicevox#credit_file', 0) ? v:true : v:false,
         \ cache_size: get(g:, 'goda_voicevox#cache_size', 64),
+        \ params: get(g:, 'goda_voicevox#params', {}),
+        \ speaker_params: get(g:, 'goda_voicevox#speaker_params', {}),
         \ }
 endfunction
 

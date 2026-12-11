@@ -11,6 +11,7 @@ Variables		|goda-voicevox-variables|
 Dictionary		|goda-voicevox-dictionary|
 Shape			|goda-voicevox-shape|
 Script			|goda-voicevox-script|
+Params			|goda-voicevox-params|
 Highlights		|goda-voicevox-highlights|
 Terms			|goda-voicevox-terms|
 
@@ -31,6 +32,8 @@ readings of words such as "Vim" can be given in a dictionary, see
 |goda-voicevox-dictionary|.  The marks of Markdown are not read, and of code
 only the comments are, see |goda-voicevox-shape|.  A line such as
 ずんだもん「こんにちは」 is read by its speaker, see |goda-voicevox-script|.
+The speed, the pitch and others of the voices can be changed, see
+|goda-voicevox-params|.
 
 A voice model is loaded when one of its styles is used first.  The errors of
 the background are shown as messages.
@@ -166,6 +169,16 @@ g:goda_voicevox#style_id                            *g:goda_voicevox#style_id*
 		it.
 		Default: 3 (ずんだもん（ノーマル）)
 
+g:goda_voicevox#params                                *g:goda_voicevox#params*
+		The speed, the pitch and others of every style: see
+		|goda-voicevox-params|.
+		Default: {}
+
+g:goda_voicevox#speaker_params                *g:goda_voicevox#speaker_params*
+		Those of a speaker or a style, over |g:goda_voicevox#params|:
+		see |goda-voicevox-params|.
+		Default: {}
+
 g:goda_voicevox#dictionary                        *g:goda_voicevox#dictionary*
 		A dictionary file, or a |List| of them: see
 		|goda-voicevox-dictionary|.
@@ -196,8 +209,8 @@ g:goda_voicevox#prose_filetypes              *g:goda_voicevox#prose_filetypes*
 
 g:goda_voicevox#cache_size                        *g:goda_voicevox#cache_size*
 		The size in MiB of the sound kept of the lines read last: a
-		line read again by the same style, after the dictionary, is
-		not made again (|goda_voicevox#say()| of the same text, for
+		line read again by the same style, after the dictionary, with
+		the same |goda-voicevox-params|, is not made again (|goda_voicevox#say()| of the same text, for
 		one).  The one used least recently goes first.  0 keeps none.
 		Default: 64
 
@@ -287,6 +300,41 @@ The speaker is found before the words of the dictionary are replaced, and
 after the lines are shaped (|goda-voicevox-shape|): a script can be in a
 list of Markdown, or in comments.  |:GodaVoicevoxSave| writes a script into
 one file.
+
+==============================================================================
+PARAMS                                                  *goda-voicevox-params*
+
+The voices can be changed by these keys:
+
+speed		The speed: 1 is normal, larger is faster.  It must be larger
+		than 0.
+pitch		The pitch: 0 is normal, positive is higher.  The VOICEVOX
+		editor offers -0.15 to 0.15.
+intonation	The intonation: 1 is normal, 0 is flat.
+volume		The volume: 1 is normal.  It must not be negative.
+pre_phoneme	The silence before a line, in seconds.  It must not be
+		negative.
+post_phoneme	The silence after a line, in seconds.  It must not be
+		negative.
+
+A key left out keeps what VOICEVOX CORE chooses for the text and the style.
+|g:goda_voicevox#params| changes every style: >
+	let g:goda_voicevox#params = #{speed: 1.2, post_phoneme: 0.3}
+<
+|g:goda_voicevox#speaker_params| changes the styles of a speaker by their
+name, or a style by its label of |goda_voicevox#speakers()|: >
+	let g:goda_voicevox#speaker_params = {
+	      \ 'ずんだもん': #{pitch: 0.05},
+	      \ 'ずんだもん（あまあま）': #{speed: 0.9},
+	      \ }
+<
+A key of a label is taken over that of its speaker, which is taken over
+|g:goda_voicevox#params|: above, ずんだもん（あまあま） reads with a speed of
+0.9, a pitch of 0.05 and a silence of 0.3 seconds after a line.  The lines of
+a script (|goda-voicevox-script|) are read with those of their speakers.
+
+An unknown key or speaker, or a value out of range, is an error, and nothing
+is read.
 
 ==============================================================================
 HIGHLIGHTS                                          *goda-voicevox-highlights*

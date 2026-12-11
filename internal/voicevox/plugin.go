@@ -22,10 +22,10 @@ const Name = "voicevox"
 
 // ScriptVersion goes with s:version in autoload/goda_voicevox.vim. Bump both
 // when the Vim script and the binary no longer work together.
-const ScriptVersion = 3
+const ScriptVersion = 4
 
 type synthesizer interface {
-	synthesize(text string, s Style, stream bool) (io.ReadCloser, error)
+	synthesize(text string, s Style, p Params, stream bool) (io.ReadCloser, error)
 	close()
 }
 
@@ -199,7 +199,7 @@ func (p *Plugin) notifyReading(h sdk.Host, id int64, index int) {
 }
 
 func (p *Plugin) speakOne(ctx context.Context, h sdk.Host, e synthesizer, t Text, id int64) error {
-	wav, err := e.synthesize(t.Text, t.Style, true)
+	wav, err := e.synthesize(t.Text, t.Style, t.Params, true)
 	if err != nil {
 		return err
 	}
@@ -257,7 +257,7 @@ func synthesizeAll(ctx context.Context, e synthesizer, texts []Text) (audio.Form
 		if err := ctx.Err(); err != nil {
 			return audio.Format{}, nil, err
 		}
-		wav, err := e.synthesize(t.Text, t.Style, false)
+		wav, err := e.synthesize(t.Text, t.Style, t.Params, false)
 		if err != nil {
 			return audio.Format{}, nil, err
 		}
@@ -386,11 +386,19 @@ func (p *Plugin) prepare(c Config, sp Speech) (request, error) {
 	if err != nil {
 		return request{}, fmt.Errorf("goda-voicevox: %w", err)
 	}
+	cast := NewCast(styles)
+	tuning, err := NewTuning(c.Params, c.SpeakerParams, cast)
+	if err != nil {
+		return request{}, fmt.Errorf("goda-voicevox: %w", err)
+	}
 	for _, s := range styles {
 		if s.ID == id {
-			texts := Texts(Shape(sp.Lines, sp.Mode, sp.First), dict, NewCast(styles), s)
+			texts := Texts(Shape(sp.Lines, sp.Mode, sp.First), dict, cast, s)
 			if len(texts) == 0 {
 				return request{}, errors.New("goda-voicevox: no text to read")
+			}
+			for i := range texts {
+				texts[i].Params = tuning.Of(texts[i].Style)
 			}
 			return request{paths: paths, texts: texts}, nil
 		}
@@ -489,9 +497,10 @@ func (p *Plugin) message(h sdk.Host, kind, msg string) {
 // Text is a line to read: Index is its place in the lines it was taken
 // from.
 type Text struct {
-	Index int
-	Text  string
-	Style Style
+	Index  int
+	Text   string
+	Style  Style
+	Params Params
 }
 
 // Texts are the lines that have something to read, with the words of dict

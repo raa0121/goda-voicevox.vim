@@ -12,7 +12,7 @@ import (
 func TestWAVCache(t *testing.T) {
 	c := newWAVCache()
 	c.setLimit(10)
-	a, b, d := cacheKey{1, "a"}, cacheKey{1, "b"}, cacheKey{2, "a"}
+	a, b, d := cacheKey{1, "a", ""}, cacheKey{1, "b", ""}, cacheKey{2, "a", ""}
 	c.put(a, []byte("1234"))
 	c.put(b, []byte("5678"))
 	c.get(a)
@@ -26,8 +26,8 @@ func TestWAVCache(t *testing.T) {
 	if _, ok := c.get(d); !ok {
 		t.Error("d is not kept")
 	}
-	c.put(cacheKey{3, "big"}, make([]byte, 11))
-	if _, ok := c.get(cacheKey{3, "big"}); ok {
+	c.put(cacheKey{3, "big", ""}, make([]byte, 11))
+	if _, ok := c.get(cacheKey{3, "big", ""}); ok {
 		t.Error("a WAV larger than the cache is kept")
 	}
 	c.setLimit(4)

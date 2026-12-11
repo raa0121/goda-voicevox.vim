@@ -132,7 +132,7 @@ func TestTexts(t *testing.T) {
 	dict := newDictionary(map[string]string{"vim": "ヴィム", "消える": ""})
 	def := Style{ID: 3}
 	got := Texts([]string{"  こんにちは ", "", " \t", "Vimなのだ", " 消える "}, dict, nil, def)
-	want := []Text{{0, "こんにちは", def}, {3, "ヴィムなのだ", def}}
+	want := []Text{{Index: 0, Text: "こんにちは", Style: def}, {Index: 3, Text: "ヴィムなのだ", Style: def}}
 	if len(got) != len(want) || got[0] != want[0] || got[1] != want[1] {
 		t.Errorf("texts = %v, want %v", got, want)
 	}
@@ -143,13 +143,15 @@ type fakeEngine struct {
 	mu     sync.Mutex
 	texts  []string
 	styles []uint32
+	params []string
 	closed bool
 }
 
-func (e *fakeEngine) synthesize(text string, s Style, _ bool) (io.ReadCloser, error) {
+func (e *fakeEngine) synthesize(text string, s Style, p Params, _ bool) (io.ReadCloser, error) {
 	e.mu.Lock()
 	e.texts = append(e.texts, text)
 	e.styles = append(e.styles, s.ID)
+	e.params = append(e.params, p.key())
 	e.mu.Unlock()
 	var b bytes.Buffer
 	audio.WriteWAV(&b, audio.Format{SampleRate: 24000, ChannelCount: 1, BitsPerSample: 16}, []byte(text))

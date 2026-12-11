@@ -9,8 +9,9 @@ import (
 )
 
 type cacheKey struct {
-	style uint32
-	text  string
+	style  uint32
+	text   string
+	params string
 }
 
 type cacheEntry struct {
@@ -89,12 +90,12 @@ type cachedSynthesizer struct {
 	cache *wavCache
 }
 
-func (s cachedSynthesizer) synthesize(text string, st Style, stream bool) (io.ReadCloser, error) {
-	k := cacheKey{style: st.ID, text: text}
+func (s cachedSynthesizer) synthesize(text string, st Style, p Params, stream bool) (io.ReadCloser, error) {
+	k := cacheKey{style: st.ID, text: text, params: p.key()}
 	if wav, ok := s.cache.get(k); ok {
 		return io.NopCloser(bytes.NewReader(wav)), nil
 	}
-	rc, err := s.synthesizer.synthesize(text, st, stream)
+	rc, err := s.synthesizer.synthesize(text, st, p, stream)
 	if err != nil {
 		return nil, err
 	}

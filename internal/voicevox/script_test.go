@@ -40,7 +40,7 @@ func TestTextsOfScript(t *testing.T) {
 	cast := NewCast([]Style{zunda, def})
 	dict := newDictionary(map[string]string{"ずんだもん": "ずんだ", "vim": "ヴィム"})
 	got := Texts([]string{"ずんだもん「Vimなのだ」", "地の文のずんだもん"}, dict, cast, def)
-	want := []Text{{0, "ヴィムなのだ", zunda}, {1, "地の文のずんだ", def}}
+	want := []Text{{Index: 0, Text: "ヴィムなのだ", Style: zunda}, {Index: 1, Text: "地の文のずんだ", Style: def}}
 	if len(got) != len(want) || got[0] != want[0] || got[1] != want[1] {
 		t.Errorf("texts = %v, want %v", got, want)
 	}
